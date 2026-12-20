@@ -1,0 +1,57 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/app/bootstrap.php';
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+try {
+    switch ($argv[1] ?? '') {
+        case 'init':
+            initialize();
+            echo "Veritabanı ve varsayılan içerik hazır.\n";
+            break;
+        case 'admin:create':
+        case 'account:password':
+            ensure_schema();
+            $username = strtolower($argv[2] ?? '');
+            if (!preg_match('/\A[a-z0-9][a-z0-9_-]{2,23}\z/', $username)) {
+                throw new InvalidArgumentException('Geçerli bir kullanıcı adı girin.');
+            }
+            if (stream_isatty(STDIN)) {
+                throw new InvalidArgumentException('Parolayı görünür terminal girişinden göndermeyin. README’deki gizli giriş komutunu kullanın.');
+            }
+            $password = rtrim((string) fgets(STDIN, 515), "\r\n");
+            $account = query('SELECT id, role FROM users WHERE username = ?', [$username])->fetch();
+            $create = $argv[1] === 'admin:create';
+            if ($create && $account) {
+                throw new InvalidArgumentException('Bu kullanıcı adı zaten kayıtlı.');
+            }
+            if (!$create && !$account) {
+                throw new InvalidArgumentException('Hesap bulunamadı.');
+            }
+            validate_new_password($password, $create || $account['role'] === 'admin' ? 16 : 12);
+            $hash = hash_password($password);
+            if ($create) {
+                query(
+                    "INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES (?, ?, ?, 'admin', ?)",
+                    [$username, $username, $hash, time()]
+                );
+                echo "Yönetici oluşturuldu.\n";
+            } else {
+                query('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?', [$hash, $account['id']]);
+                echo "Parola değişti ve önceki oturumlar kapatıldı.\n";
+            }
+            break;
+        default:
+            fwrite(STDERR, "Kullanım: bin/console init | admin:create <kullanıcı> | account:password <kullanıcı>\n");
+            exit(2);
+    }
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage() . PHP_EOL);
+    exit(1);
+}

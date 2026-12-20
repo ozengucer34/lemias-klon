@@ -1,0 +1,10 @@
+# Example for a locally managed named tunnel.
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: /etc/cloudflared/REPLACE_WITH_TUNNEL_UUID.json
+
+ingress:
+  - hostname: yeahmur.example
+    service: http://127.0.0.1:8180
+    originRequest:
+      httpHostHeader: yeahmur.example
+  - service: http_status:404
