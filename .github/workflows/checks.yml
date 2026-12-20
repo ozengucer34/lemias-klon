@@ -1,0 +1,27 @@
+name: PHP checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+      - name: Install PHP extensions
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-sqlite3 php8.3-mbstring php8.3-gd
+      - name: Check PHP syntax
+        run: |
+          find app views public dev -type f -name '*.php' -print0 | xargs -0 -n 1 php8.3 -l
+          php8.3 -l bin/console
+      - name: Exercise the application
+        env:
+          YEAHMUR_TEST_PHP: php8.3
+        run: python3 tests/smoke.py
