@@ -96,6 +96,29 @@ function admin_route(string $path, array $context): void
             )->fetchAll();
             render('admin-audit', $context + ['title' => 'İşlem geçmişi', 'items' => $items]);
             return;
+        case ADMIN_PATH . '/sohbet':
+            allow_methods('GET', 'POST');
+            if (is_post()) {
+                portal_moderate_message($actor);
+                flash('Mesaj görünürlüğü güncellendi.');
+                redirect($path);
+            }
+            render('admin-chat', $context + ['title' => 'Sohbet', 'items' => portal_chat_messages(true)]);
+            return;
+        case ADMIN_PATH . '/kodlar':
+            allow_methods('GET', 'POST');
+            if (is_post()) {
+                portal_save_promo($actor);
+                flash('Kod güncellendi.');
+                redirect($path);
+            }
+            $items = db()->query(
+                'SELECT c.id, c.label, c.points, c.max_uses, c.active,
+                        (SELECT count(*) FROM promo_claims p WHERE p.code_id = c.id) AS claims
+                 FROM promo_codes c ORDER BY c.id DESC LIMIT 100'
+            )->fetchAll();
+            render('admin-promos', $context + ['title' => 'Yayın kodları', 'items' => $items]);
+            return;
     }
 
     abort_request(404, 'Panel sayfası bulunamadı.');

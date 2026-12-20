@@ -6,16 +6,57 @@ function site_route(string $path, array $context): void
 {
     $settings = $context['settings'];
     $user = $context['user'];
+    $section = portal_sections()[$path] ?? null;
+    if ($section !== null) {
+        allow_methods('GET');
+        [$sectionKind, $title, $sectionIcon, $emptyMessage] = $section;
+        $entries = enabled_content($sectionKind);
+        $participates = in_array($sectionKind, ['raffle', 'duel', 'tournament'], true);
+        $counts = $participates ? portal_event_counts() : [];
+        $joined = $participates || $sectionKind === 'ticket' ? portal_joined_events($user) : [];
+        render('portal-section', $context + compact('sectionKind', 'title', 'sectionIcon', 'emptyMessage', 'entries', 'participates', 'counts', 'joined'));
+        return;
+    }
     switch ($path) {
         case '/':
             allow_methods('GET');
             render('home', $context + [
-                'title' => 'Ana Sayfa',
+                'title' => 'Anasayfa',
                 'heroImage' => media_path($settings['hero_image']),
-                'streamers' => $settings['show_home_streamers'] === '1' ? array_slice(enabled_content('streamer'), 0, 3) : [],
-                'announcements' => $settings['show_home_announcements'] === '1' ? array_slice(enabled_content('announcement'), 0, 2) : [],
+                'slides' => array_slice(enabled_content('slide'), 0, 8),
+                'streamer' => $settings['show_home_streamers'] === '1' ? (enabled_content('streamer')[0] ?? null) : null,
+                'sponsors' => array_slice(enabled_content('sponsor'), 0, 4),
+                'raffles' => array_slice(enabled_content('raffle'), 0, 2),
+                'duels' => array_slice(enabled_content('duel'), 0, 2),
+                'counts' => portal_event_counts(),
+                'joined' => portal_joined_events($user),
             ]);
             return;
+        case '/ara':
+            allow_methods('GET');
+            $term = trim(query_value('q'));
+            if (strlen($term) > 400 || !mb_check_encoding($term, 'UTF-8') || mb_strlen($term) > 100) {
+                abort_request(422, 'Arama terimi 100 karakteri aşmamalı.');
+            }
+            render('portal-search', $context + ['title' => 'Arama', 'term' => $term, 'results' => portal_search($term, $context['menu'])]);
+            return;
+        case '/sohbet':
+        case '/kod-kullan':
+        case '/etkinlige-katil':
+            allow_methods('POST');
+            if ($user === null) {
+                redirect('/giris');
+            }
+            if ($path === '/sohbet') {
+                portal_chat_post($user);
+                redirect('/#sohbet');
+            }
+            if ($path === '/etkinlige-katil') {
+                portal_join_event($user);
+            }
+            $points = portal_claim_code($user);
+            flash($points . ' puan hesabına eklendi.');
+            redirect('/');
         case '/yayincilar':
             allow_methods('GET');
             render('streamers', $context + [

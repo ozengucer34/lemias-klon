@@ -65,6 +65,8 @@ $holiday = $settings['holiday'] === '1';
                 ADMIN_PATH . '/avatarlar' => 'Avatarlar',
                 ADMIN_PATH . '/medya' => 'Medya kitaplığı',
                 ADMIN_PATH . '/uyeler' => 'Üyeler',
+                ADMIN_PATH . '/sohbet' => 'Sohbet',
+                ADMIN_PATH . '/kodlar' => 'Yayın kodları',
                 ADMIN_PATH . '/islemler' => 'İşlem geçmişi',
             ] as $route => $label): ?>
                 <a href="<?= h($route) ?>"<?= $route === $path ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>

@@ -4,7 +4,7 @@
             <img src="<?= h($user['avatar']) ?>" alt="" width="88" height="88">
         </span>
     <?php endif ?>
-    <div><h1>Profilim</h1><p>@<?= h($user['username']) ?></p></div>
+    <div><h1>Profilim</h1><p>@<?= h($user['username']) ?> · <?= h(number_format((int) $user['points'], 0, ',', '.')) ?> puan</p></div>
 </div>
 <div class="profile-layout">
     <section class="form-panel">

@@ -49,7 +49,9 @@ function validated_url(string $value, bool $internal = false, ?string $platform 
     if ($value === '') {
         return '';
     }
-    if ($internal && preg_match('~\A/(?:yayincilar|duyurular|sayfa/[a-z0-9][a-z0-9-]{0,79})?\z~', $value)) {
+    if ($internal && (isset(portal_sections()[$value])
+        || in_array($value, ['/', '/yayincilar', '/duyurular', '/uye-ol', '/giris'], true)
+        || preg_match('~\A/sayfa/[a-z0-9][a-z0-9-]{0,79}\z~', $value))) {
         return $value;
     }
     if (strlen($value) > 2048 || preg_match('/[\x00-\x20\x7f\\\\]/', $value) || !filter_var($value, FILTER_VALIDATE_URL)) {
@@ -81,6 +83,7 @@ function save_settings(array $actor): void
             'boolean' => form_value($key) === '1' ? '1' : '0',
             'media' => validate_media(form_value($key)) ?? '',
             'kick', 'instagram' => validated_url(text_field($key, 300, $label), false, $type),
+            'url', 'link' => validated_url(text_field($key, 2048, $label), $type === 'link'),
             'body' => text_field($key, 1200, $label, false, true),
             default => text_field($key, 120, $label, $key === 'site_name'),
         };
@@ -111,7 +114,7 @@ function save_content(string $kind, ?int $id, array $actor): void
     $title = text_field('title', 120, 'Başlık', true);
     $subtitle = text_field('subtitle', 120, 'Alt başlık');
     $body = text_field('body', $kind === 'page' ? 12000 : 4000, 'Metin', false, true);
-    $url = validated_url(text_field('url', 2048, 'Bağlantı', in_array($kind, ['menu', 'social', 'clip'], true)), $kind === 'menu');
+    $url = validated_url(text_field('url', 2048, 'Bağlantı', in_array($kind, ['menu', 'social', 'clip'], true)), $kind !== 'social');
     $mediaId = validate_media(form_value('media_id'));
     $sort = sort_order();
     $visible = form_value('visible') === '1' ? 1 : 0;

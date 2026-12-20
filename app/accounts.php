@@ -40,7 +40,7 @@ function current_user(): ?array
     }
     $now = time();
     $user = query(
-        'SELECT u.id, u.username, u.display_name, u.role, u.avatar_id, u.session_version,
+        'SELECT u.id, u.username, u.display_name, u.role, u.avatar_id, u.session_version, u.points,
                 u.totp_secret IS NOT NULL AS has_totp, m.path AS avatar
          FROM users u LEFT JOIN avatars a ON a.id = u.avatar_id LEFT JOIN media m ON m.id = a.media_id
          WHERE u.id = ? AND u.enabled = 1',

@@ -1,6 +1,6 @@
 # yeahmur
 
-Yayıncı ve klip listesi, topluluk duyuruları, avatar seçmeli üyelik ve içerik yönetim paneli. Uygulama PHP 8.3 ve üzeri sürümlerde çalışır. SQLite veritabanı ve medya dosyaları web kökünün dışında tutulur.
+Yayıncı ve klip listesi, topluluk sohbeti ve duyuruları, etkinlik katılımı, yayın kodları, avatar seçmeli üyelik ve içerik yönetim paneli. Uygulama PHP 8.3 ve üzeri sürümlerde çalışır. SQLite veritabanı ve yüklenen medya dosyaları web kökünün dışında tutulur.
 
 ## Yerel geliştirme
 
@@ -30,9 +30,9 @@ Son komut 30 dakika geçerli bir kurulum kodu gösterir. `/giris` üzerinden par
 
 Üyelikte zar varsayılan seçenektir. Zar seçili bırakıldığında etkin avatarlar arasından rastgele atama yapılır.
 
-Yönetici, site metinlerini, Noel temasını, logoyu, ana sayfa görselini ve sosyal profilleri **Site ayarları** bölümünden düzenleyebilir. **İçerikler** bölümü yayıncıları, klipleri, duyuruları, sayfaları ve menü bağlantılarını yönetir. Yeni yayın kapakları önce **Medya kitaplığı** bölümüne yüklenir. **Avatarlar** ekranı kayıt ve profil seçimini, **Üyeler** ekranı hesap durumunu ve oturum iptalini yönetir.
+Yönetici site metinlerini, Noel temasını, logoyu, ana afişi, sohbet durumunu ve sosyal profilleri **Site ayarları** bölümünden düzenleyebilir. **İçerikler** bölümünde menü, ek afişler, sponsorlar, etkinlikler, yayıncılar, klipler ve duyurular düzenlenir. Yeni görseller önce **Medya kitaplığı** bölümüne yüklenir. **Yayın kodları** ekranında kullanım sınırı ve puan değeri belirlenir. **Sohbet** ekranından mesajların görünürlüğü yönetilir. **Avatarlar** ekranı kayıt ve profil seçimini, **Üyeler** ekranı hesap durumunu ve oturum iptalini yönetir.
 
-Varsayılan yayıncı yeahmur, varsayılan kanallar `kick.com/yeahm7r` ve `instagram.com/yeahhm8r` adresleridir. Yayıncı kartındaki stüdyo görseli başlangıç kapağıdır ve panelden değiştirilebilir. İlk kurulum, deponun avatar dizinindeki görsellerden hazırlanan 26 avatarı ekler. `init` mevcut panel ayarlarına dokunmadan tekrar çalıştırılabilir.
+Varsayılan yayıncı yeahmur, varsayılan kanallar `kick.com/yeahm7r` ve `instagram.com/yeahhm8r` adresleridir. Yayıncı kartı Kick kanalından alınmış bir yayın kapağıyla başlar. Yönetici bu kapağı panelden değiştirebilir. İlk kurulum, deponun avatar dizinindeki görsellerden hazırlanan 26 avatarı ekler. `init` mevcut veri ve ayarları koruyarak şema güncellemelerini uygular.
 
 ## Kontroller
 
@@ -42,7 +42,7 @@ php -l bin/console
 python3 tests/smoke.py
 ```
 
-Test kendi geçici veritabanında ve yerel portunda çalışır. Kurulum, rastgele avatar ataması, oturum iptali, rol ayrımı, CSRF, yönetici 2FA kurulumu ve TOTP kodunun yeniden kullanımının reddi, içerik yayını ve görsel yükleme kontrol edilir.
+Test kendi geçici veritabanında ve yerel portunda çalışır. Avatar ataması, oturum iptali, CSRF, yönetici 2FA kurulumu ve tekrar kullanım kontrolü, görsel yükleme, arama, sohbet moderasyonu, tek seferlik yayın kodu kullanımı ve etkinlik katılımı doğrulanır.
 
 ## Kullanıma alma
 

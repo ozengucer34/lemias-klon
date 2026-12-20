@@ -1,0 +1,37 @@
+@font-face { font-family: PortalIcons; src: url(icons.woff2) format("woff2"); font-display: block; }
+.ti { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; font: normal 1em / 1 PortalIcons; }
+.ti-home::before { content: "\eac1"; }
+.ti-users::before { content: "\ebf2"; }
+.ti-gift::before { content: "\eb68"; }
+.ti-ticket::before { content: "\eb3d"; }
+.ti-shopping-bag::before { content: "\f5f8"; }
+.ti-steering-wheel::before { content: "\ec7b"; }
+.ti-swords::before { content: "\f132"; }
+.ti-star::before { content: "\eb2e"; }
+.ti-trophy::before { content: "\eb45"; }
+.ti-player-play::before { content: "\ed46"; }
+.ti-user::before { content: "\eb4d"; }
+.ti-search::before { content: "\eb1c"; }
+.ti-bolt::before { content: "\ea38"; }
+.ti-arrow-right::before { content: "\ea1f"; }
+.ti-send::before { content: "\eb1e"; }
+.ti-brand-telegram::before { content: "\ec26"; }
+.ti-brand-instagram::before { content: "\ec20"; }
+.ti-brand-kick::before { content: "\fa23"; }
+.ti-brand-youtube::before { content: "\ec90"; }
+.ti-message-circle::before { content: "\eaed"; }
+.ti-headset::before { content: "\eb90"; }
+.ti-layout-sidebar-left-collapse::before { content: "\f004"; }
+.ti-menu-2::before { content: "\ec42"; }
+.ti-x::before { content: "\eb55"; }
+.ti-login::before { content: "\eba7"; }
+.ti-logout::before { content: "\eba8"; }
+.ti-coins::before { content: "\f65d"; }
+.ti-speakerphone::before { content: "\ed61"; }
+.ti-circle-check::before { content: "\ea67"; }
+.ti-chevron-left::before { content: "\ea60"; }
+.ti-chevron-right::before { content: "\ea61"; }
+.ti-lock::before { content: "\eae2"; }
+.ti-info-circle::before { content: "\eac5"; }
+.ti-external-link::before { content: "\ea99"; }
+.ti-keyboard::before { content: "\ebd6"; }

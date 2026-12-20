@@ -13,7 +13,7 @@
                         <?php $mediaValue = $settings[$key]; $mediaRequired = false ?>
                         <select name="<?= h($key) ?>"><?php require ROOT . '/views/media-options.php' ?></select>
                     <?php else: ?>
-                        <input type="<?= in_array($type, ['kick', 'instagram'], true) ? 'url' : 'text' ?>" name="<?= h($key) ?>" value="<?= h($settings[$key]) ?>" maxlength="<?= in_array($type, ['kick', 'instagram'], true) ? 300 : 120 ?>"<?= $key === 'site_name' ? ' required' : '' ?>>
+                        <input type="<?= in_array($type, ['kick', 'instagram', 'url'], true) ? 'url' : 'text' ?>" name="<?= h($key) ?>" value="<?= h($settings[$key]) ?>" maxlength="<?= in_array($type, ['link', 'url', 'kick', 'instagram'], true) ? 2048 : 120 ?>"<?= $key === 'site_name' ? ' required' : '' ?>>
                     <?php endif ?>
                 </label>
             <?php endif ?>

@@ -24,7 +24,7 @@ function response_headers(): void
 {
     header_remove('X-Powered-By');
     header('Content-Type: text/html; charset=UTF-8');
-    header("Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    header("Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
@@ -152,7 +152,7 @@ function render(string $view, array $data = [], int $status = 200): void
     http_response_code($status);
     extract($data, EXTR_SKIP);
     $notice = take_flash();
-    require ROOT . '/views/layout.php';
+    require ROOT . '/views/' . (isset($path) && empty($admin) ? 'portal-layout.php' : 'layout.php');
 }
 
 function render_error(int $status, string $message, ?array $settings = null, ?array $user = null): void

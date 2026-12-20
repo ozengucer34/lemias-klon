@@ -1,6 +1,7 @@
 """Functional and security checks against an isolated local instance."""
 
 import http.cookiejar
+import json
 import os
 from pathlib import Path
 import re
@@ -97,7 +98,10 @@ def exercise(base, database, admin_password, grant):
     visitor = Browser(base)
     headers, home = visitor.request("/")
     assert b"Kick" in home and b"yeahm7r" in home and b"yeahhm8r" in home
-    assert b"yayin-studyo.webp" in home
+    assert b"/assets/portal/yeahmur-banner.webp" in home
+    assert b'class="portal-side"' in home and b'class="portal-chat"' in home
+    assert json.loads(visitor.page("/sohbet/mesajlar")) == []
+    assert "/assets/portal/kick-yeahmur-thumbnail.webp" in visitor.page("/yayincilar")
     assert "no-store" in headers["Cache-Control"]
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert headers["X-Content-Type-Options"] == "nosniff"
@@ -140,6 +144,13 @@ def exercise(base, database, admin_password, grant):
     new_password = secrets.token_urlsafe(25)
     visitor.post("/profil", change, operation="password", current_password=password, password=new_password, confirm_password=new_password)
     assert other.request("/profil", status=303)[0]["Location"] == "/giris"
+
+    member_token, _ = visitor.form("/")
+    visitor.request("/sohbet", 403, fields={"message": "Eksik CSRF"})
+    visitor.post("/sohbet", member_token, message="Merhaba <topluluk>")
+    messages = json.loads(Browser(base).page("/sohbet/mesajlar"))
+    assert len(messages) == 1 and messages[0]["message"] == "Merhaba <topluluk>"
+    assert "Merhaba &lt;topluluk&gt;" in visitor.page("/")
 
     admin = Browser(base)
     token, _ = admin.form("/giris")
@@ -193,11 +204,29 @@ def exercise(base, database, admin_password, grant):
     admin.post(PANEL + "/icerik?tip=streamer", token, **playlist)
     listing = visitor.page("/yayincilar")
     assert "Yeni Yayıncı" in listing and image_path in listing
+    assert "Yeni Yayıncı" in visitor.page("/ara?" + urllib.parse.urlencode({"q": "Yeni Yayıncı"}))
     with sqlite3.connect(database) as db:
         item_id = db.execute("SELECT id FROM content WHERE slug = 'yeni-yayinci'").fetchone()[0]
         settings = dict(db.execute("SELECT name, value FROM settings WHERE name != 'dummy_hash'"))
     admin.post(f"{PANEL}/icerik?tip=streamer&id={item_id}", token, **(playlist | {"visible": 0}))
     assert "Yeni Yayıncı" not in visitor.page("/yayincilar")
+
+    admin.post(PANEL + "/sohbet", token, id=messages[0]["id"], visible=0)
+    assert json.loads(visitor.page("/sohbet/mesajlar")) == []
+
+    admin.post(PANEL + "/kodlar", token, label="Deneme Kodu", code="DENEME-40", points=40, max_uses=2, active=1)
+    visitor.post("/kod-kullan", member_token, code="deneme-40")
+    visitor.post("/kod-kullan", member_token, status=409, code="DENEME-40")
+    assert "40 puan" in visitor.page("/profil")
+
+    admin.post(PANEL + "/icerik?tip=raffle", token, slug="deneme-cekilisi", title="Deneme Çekilişi", sort_order=1, visible=1)
+    with sqlite3.connect(database) as db:
+        event_id = db.execute("SELECT id FROM content WHERE slug = 'deneme-cekilisi'").fetchone()[0]
+        assert db.execute("SELECT points FROM users WHERE id = ?", (member_id,)).fetchone() == (40,)
+    visitor.post("/etkinlige-katil", member_token, id=event_id)
+    visitor.post("/etkinlige-katil", member_token, id=event_id)
+    raffle = visitor.page("/cekilisler")
+    assert "Deneme Çekilişi" in raffle and "1 katılımcı" in raffle and "Katıldın" in raffle
 
     admin.post(PANEL + "/ayarlar", token, **(settings | {"hero_title": "Yeni başlık", "registration_open": 0}))
     assert "Yeni başlık" in visitor.page("/")
@@ -259,7 +288,7 @@ def main():
             finally:
                 server.terminate()
                 server.wait(timeout=5)
-    print("PASS: random avatar, registration, session controls, mandatory admin 2FA and replay prevention, CSRF, CMS, media, and setup")
+    print("PASS: portal, search, chat moderation, points, event signup, random avatar, registration, session controls, admin 2FA, CSRF, CMS, media, and setup")
 
 
 if __name__ == "__main__":

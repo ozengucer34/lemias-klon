@@ -25,6 +25,10 @@ try {
         serve_image($path);
         return;
     }
+    if ($path === '/sohbet/mesajlar') {
+        portal_chat_feed();
+        return;
+    }
 
     start_session();
     $user = current_user();
