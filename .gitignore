@@ -5,3 +5,5 @@
 *.sqlite-wal
 *.sqlite-shm
 *.log
+/vendor/
+/auth.json

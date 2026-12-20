@@ -16,7 +16,11 @@ jobs:
       - name: Install PHP extensions
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-sqlite3 php8.3-mbstring php8.3-gd
+          sudo apt-get install -y --no-install-recommends composer unzip php8.3-cli php8.3-sqlite3 php8.3-mbstring php8.3-gd
+      - name: Install locked dependencies and check advisories
+        run: |
+          php8.3 /usr/bin/composer install --no-interaction --no-scripts --no-plugins --prefer-dist
+          php8.3 /usr/bin/composer audit --locked
       - name: Check PHP syntax
         run: |
           find app views public dev -type f -name '*.php' -print0 | xargs -0 -n 1 php8.3 -l

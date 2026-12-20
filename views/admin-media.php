@@ -1,5 +1,5 @@
 <h1><?= h($title) ?></h1>
-<form class="form admin-panel admin-upload" action="/admin/medya" method="post" enctype="multipart/form-data">
+<form class="form admin-panel admin-upload" action="<?= ADMIN_PATH ?>/medya" method="post" enctype="multipart/form-data">
     <?= csrf_input() ?>
     <label>Görsel adı<input name="label" maxlength="80" required></label>
     <label>Dosya<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required aria-describedby="upload-help"></label>

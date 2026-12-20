@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 const ROOT = __DIR__ . '/..';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
+const ADMIN_PATH = '/gizlipanel_oyeah';
+const ADMIN_TOTP_PATH = ADMIN_PATH . '/iki-adimli';
 const UPLOAD_BYTES = 4 * 1024 * 1024;
 const REQUEST_BYTES = 5 * 1024 * 1024;
 
@@ -13,6 +15,7 @@ require __DIR__ . '/settings.php';
 require __DIR__ . '/http.php';
 require __DIR__ . '/accounts.php';
 require __DIR__ . '/cms.php';
+require __DIR__ . '/admin-totp.php';
 
 function development(): bool
 {
@@ -86,13 +89,16 @@ function ensure_schema(): void
 
 function initialize(): void
 {
-    foreach (['pdo_sqlite', 'gd', 'mbstring', 'fileinfo'] as $extension) {
+    foreach (['pdo_sqlite', 'gd', 'mbstring', 'fileinfo', 'sodium', 'iconv', 'ctype'] as $extension) {
         if (!extension_loaded($extension)) {
             throw new RuntimeException('Missing PHP extension: ' . $extension);
         }
     }
     if (PHP_VERSION_ID < 80300 || !defined('PASSWORD_ARGON2ID') || !function_exists('imagewebp')) {
         throw new RuntimeException('PHP 8.3+ with Argon2id and GD WebP support is required.');
+    }
+    if (!is_file(ROOT . '/vendor/autoload.php')) {
+        throw new RuntimeException('Run composer install before initializing the application.');
     }
     $directory = getenv('YEAHMUR_DATA_DIR') ?: ROOT . '/var';
     if (!str_starts_with($directory, '/')) {
@@ -111,18 +117,22 @@ function initialize(): void
     db()->exec('PRAGMA journal_mode = WAL');
     transaction(static function (): void {
         $version = (int) db()->query('PRAGMA user_version')->fetchColumn();
-        if ($version === SCHEMA_VERSION) {
-            return;
-        }
-        if ($version !== 0) {
+        if ($version < 0 || $version > SCHEMA_VERSION) {
             throw new RuntimeException('Unsupported database schema version.');
         }
-        db()->exec(file_get_contents(ROOT . '/database/schema.sql'));
-        foreach (setting_fields() as $name => $field) {
-            query('INSERT INTO settings (name, value) VALUES (?, ?)', [$name, $field[2]]);
+        if ($version === 0) {
+            db()->exec(file_get_contents(ROOT . '/database/schema.sql'));
+            foreach (setting_fields() as $name => $field) {
+                query('INSERT INTO settings (name, value) VALUES (?, ?)', [$name, $field[2]]);
+            }
+            query('INSERT INTO settings (name, value) VALUES (?, ?)', ['dummy_hash', hash_password(bin2hex(random_bytes(32)))]);
+            seed_content();
+            $version = 1;
         }
-        query('INSERT INTO settings (name, value) VALUES (?, ?)', ['dummy_hash', hash_password(bin2hex(random_bytes(32)))]);
-        seed_content();
+        if ($version === 1) {
+            db()->exec(file_get_contents(ROOT . '/database/002-admin-totp.sql'));
+        }
+        initialize_totp_key();
     });
 }
 

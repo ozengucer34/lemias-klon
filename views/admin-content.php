@@ -1,7 +1,7 @@
 <h1><?= h($title) ?></h1>
 <nav class="admin-tabs" aria-label="İçerik türü">
     <?php foreach ($kinds as $key => $label): ?>
-        <a href="/admin/icerik?tip=<?= h($key) ?>"<?= $key === $kind ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>
+        <a href="<?= ADMIN_PATH ?>/icerik?tip=<?= h($key) ?>"<?= $key === $kind ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>
     <?php endforeach ?>
 </nav>
 <div class="admin-split">

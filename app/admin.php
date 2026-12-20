@@ -7,7 +7,7 @@ function admin_route(string $path, array $context): void
     $actor = $context['user'];
     $context['admin'] = true;
     switch ($path) {
-        case '/admin':
+        case ADMIN_PATH:
             allow_methods('GET');
             $counts = [
                 'Üyeler' => (int) db()->query("SELECT count(*) FROM users WHERE role = 'member'")->fetchColumn(),
@@ -16,7 +16,7 @@ function admin_route(string $path, array $context): void
             ];
             render('admin-home', $context + ['title' => 'Yönetim Paneli', 'counts' => $counts]);
             return;
-        case '/admin/ayarlar':
+        case ADMIN_PATH . '/ayarlar':
             allow_methods('GET', 'POST');
             if (is_post()) {
                 save_settings($actor);
@@ -25,14 +25,14 @@ function admin_route(string $path, array $context): void
             }
             render('admin-settings', $context + ['title' => 'Site ayarları', 'fields' => setting_fields(), 'media' => admin_media()]);
             return;
-        case '/admin/icerik':
+        case ADMIN_PATH . '/icerik':
             allow_methods('GET', 'POST');
             $kinds = content_kinds();
             $kind = query_value('tip') ?: 'streamer';
             if (!isset($kinds[$kind])) {
                 abort_request(404, 'İçerik türü bulunamadı.');
             }
-            $base = '/admin/icerik?tip=' . $kind;
+            $base = ADMIN_PATH . '/icerik?tip=' . $kind;
             $id = query_value('id') !== '' ? positive_id(query_value('id')) : null;
             if (is_post()) {
                 save_content($kind, $id, $actor);
@@ -48,7 +48,7 @@ function admin_route(string $path, array $context): void
                 'title' => $kinds[$kind], 'media' => admin_media(),
             ]);
             return;
-        case '/admin/avatarlar':
+        case ADMIN_PATH . '/avatarlar':
             allow_methods('GET', 'POST');
             $id = query_value('id') !== '' ? positive_id(query_value('id')) : null;
             if (is_post()) {
@@ -65,7 +65,7 @@ function admin_route(string $path, array $context): void
             }
             render('admin-avatars', $context + ['title' => 'Avatarlar', 'items' => $items, 'item' => $item, 'media' => admin_media()]);
             return;
-        case '/admin/medya':
+        case ADMIN_PATH . '/medya':
             allow_methods('GET', 'POST');
             if (is_post()) {
                 rate_limit('media_upload', (string) $actor['id'], 300, 30);
@@ -75,7 +75,7 @@ function admin_route(string $path, array $context): void
             }
             render('admin-media', $context + ['title' => 'Medya kitaplığı', 'media' => admin_media()]);
             return;
-        case '/admin/uyeler':
+        case ADMIN_PATH . '/uyeler':
             allow_methods('GET', 'POST');
             if (is_post()) {
                 update_member($actor);
@@ -89,7 +89,7 @@ function admin_route(string $path, array $context): void
             )->fetchAll();
             render('admin-members', $context + ['title' => 'Üyeler', 'items' => array_slice($items, 0, 30), 'page' => $page, 'hasMore' => count($items) > 30]);
             return;
-        case '/admin/islemler':
+        case ADMIN_PATH . '/islemler':
             allow_methods('GET');
             $items = db()->query(
                 'SELECT a.*, u.username FROM audit_log a JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 100'

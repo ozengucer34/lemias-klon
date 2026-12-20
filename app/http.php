@@ -46,7 +46,7 @@ function verify_request(): string
         header('Strict-Transport-Security: max-age=31536000');
     }
     $path = explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0];
-    if (strlen($path) > 250 || !preg_match('~\A/(?:[a-z0-9/-]*|medya/u-[a-f0-9]{32}\.webp)\z~D', $path)) {
+    if (strlen($path) > 250 || !preg_match('~\A/(?:[a-z0-9_/-]*|medya/u-[a-f0-9]{32}\.webp)\z~D', $path)) {
         abort_request(404, 'Sayfa bulunamadı.');
     }
     return $path;

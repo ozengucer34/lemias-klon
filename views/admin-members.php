@@ -10,7 +10,7 @@
                 <td><?= $entry['enabled'] ? 'Aktif' : 'Kapalı' ?></td>
                 <td>
                     <?php if ($entry['role'] === 'member'): ?>
-                        <form class="actions" action="/admin/uyeler" method="post">
+                        <form class="actions" action="<?= ADMIN_PATH ?>/uyeler" method="post">
                             <?= csrf_input() ?>
                             <input type="hidden" name="id" value="<?= h($entry['id']) ?>">
                             <button class="button button-outline" name="operation" value="<?= $entry['enabled'] ? 'disable' : 'enable' ?>"><?= $entry['enabled'] ? 'Hesabı kapat' : 'Hesabı aç' ?></button>
@@ -24,6 +24,6 @@
     </table>
 </div>
 <nav class="actions pagination" aria-label="Üye sayfaları">
-    <?php if ($page > 1): ?><a class="button button-outline" href="/admin/uyeler?sayfa=<?= h($page - 1) ?>">← Önceki</a><?php endif ?>
-    <?php if ($hasMore): ?><a class="button button-outline" href="/admin/uyeler?sayfa=<?= h($page + 1) ?>">Sonraki →</a><?php endif ?>
+    <?php if ($page > 1): ?><a class="button button-outline" href="<?= ADMIN_PATH ?>/uyeler?sayfa=<?= h($page - 1) ?>">← Önceki</a><?php endif ?>
+    <?php if ($hasMore): ?><a class="button button-outline" href="<?= ADMIN_PATH ?>/uyeler?sayfa=<?= h($page + 1) ?>">Sonraki →</a><?php endif ?>
 </nav>

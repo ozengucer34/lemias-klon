@@ -34,14 +34,14 @@ function site_route(string $path, array $context): void
         case '/giris':
             allow_methods('GET', 'POST');
             if ($user) {
-                redirect($user['role'] === 'admin' ? '/admin' : '/profil');
+                redirect($user['role'] === 'admin' ? ADMIN_PATH : '/profil');
             }
             $data = ['title' => 'Giriş Yap', 'register' => false, 'username' => '', 'errorMessage' => '',
                 'authImage' => media_path($settings['auth_image'])];
             if (is_post()) {
                 try {
                     $account = login_account();
-                    redirect($account['role'] === 'admin' ? '/admin' : '/profil');
+                    redirect($account['role'] === 'admin' ? ADMIN_TOTP_PATH : '/profil');
                 } catch (HttpError $error) {
                     if ($error->status !== 422) {
                         throw $error;
@@ -67,7 +67,7 @@ function site_route(string $path, array $context): void
                 'register' => true,
                 'avatars' => avatar_choices(),
                 'username' => '',
-                'avatarId' => '',
+                'avatarId' => 'random',
                 'errorMessage' => '',
                 'authImage' => media_path($settings['auth_image']),
             ];
@@ -81,7 +81,7 @@ function site_route(string $path, array $context): void
                         throw $error;
                     }
                     $data['username'] = substr(form_value('username'), 0, 24);
-                    $data['avatarId'] = form_value('avatar_id');
+                    $data['avatarId'] = form_value('avatar_id') ?: 'random';
                     $data['errorMessage'] = $error->getMessage();
                     render('auth', $context + $data, 422);
                     return;
@@ -105,7 +105,7 @@ function site_route(string $path, array $context): void
                 } elseif (form_value('operation') === 'profile') {
                     $name = text_field('display_name', 50, 'Görünen ad', true);
                     transaction(static function () use ($name, $user): void {
-                        $avatar = form_value('avatar_id') !== '' ? visible_avatar(form_value('avatar_id')) : $user['avatar_id'];
+                        $avatar = form_value('avatar_id') !== '' ? select_avatar(form_value('avatar_id')) : $user['avatar_id'];
                         $updated = query(
                             'UPDATE users SET display_name = ?, avatar_id = ? WHERE id = ? AND session_version = ? AND enabled = 1',
                             [$name, $avatar, $user['id'], $user['session_version']]

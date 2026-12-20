@@ -47,8 +47,17 @@ try {
                 echo "Parola değişti ve önceki oturumlar kapatıldı.\n";
             }
             break;
+        case 'admin:2fa-enroll':
+        case 'admin:2fa-reset':
+            ensure_schema();
+            $username = strtolower($argv[2] ?? '');
+            if (!preg_match('/\A[a-z0-9][a-z0-9_-]{2,23}\z/', $username)) {
+                throw new InvalidArgumentException('Geçerli bir yönetici adı girin.');
+            }
+            echo issue_admin_enrollment($username, $argv[1] === 'admin:2fa-reset') . PHP_EOL;
+            break;
         default:
-            fwrite(STDERR, "Kullanım: bin/console init | admin:create <kullanıcı> | account:password <kullanıcı>\n");
+            fwrite(STDERR, "Kullanım: bin/console init | admin:create <kullanıcı> | account:password <kullanıcı> | admin:2fa-enroll <yönetici> | admin:2fa-reset <yönetici>\n");
             exit(2);
     }
 } catch (Throwable $error) {

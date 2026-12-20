@@ -40,13 +40,15 @@ function current_user(): ?array
     }
     $now = time();
     $user = query(
-        'SELECT u.id, u.username, u.display_name, u.role, u.avatar_id, u.session_version, m.path AS avatar
+        'SELECT u.id, u.username, u.display_name, u.role, u.avatar_id, u.session_version,
+                u.totp_secret IS NOT NULL AS has_totp, m.path AS avatar
          FROM users u LEFT JOIN avatars a ON a.id = u.avatar_id LEFT JOIN media m ON m.id = a.media_id
          WHERE u.id = ? AND u.enabled = 1',
         [$_SESSION['user_id']]
     )->fetch();
     $idleLimit = ($user['role'] ?? '') === 'admin' ? 900 : 1800;
     if (!$user || $user['session_version'] !== ($_SESSION['version'] ?? null)
+        || ($user['role'] === 'admin' && (!$user['has_totp'] || ($_SESSION['totp_verified'] ?? false) !== true))
         || $now - $_SESSION['seen_at'] > $idleLimit || $now - $_SESSION['issued_at'] > 28800) {
         clear_session();
         return null;
@@ -55,12 +57,13 @@ function current_user(): ?array
     return $user;
 }
 
-function begin_login(int $userId, int $version): void
+function begin_login(int $userId, int $version, bool $totpVerified = false): void
 {
     clear_session();
     $_SESSION['user_id'] = $userId;
     $_SESSION['version'] = $version;
     $_SESSION['issued_at'] = $_SESSION['seen_at'] = time();
+    $_SESSION['totp_verified'] = $totpVerified;
 }
 
 function username_field(): string
@@ -138,15 +141,24 @@ function login_account(): array
     if (password_needs_rehash($hash, PASSWORD_ARGON2ID, PASSWORD_OPTIONS)) {
         query('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?', [hash_password($password), $user['id'], $hash]);
     }
-    begin_login($user['id'], $user['session_version']);
     if ($user['role'] === 'admin') {
-        audit($user['id'], 'admin.login', (string) $user['id']);
+        start_admin_challenge($user);
+    } else {
+        begin_login($user['id'], $user['session_version']);
     }
     return $user;
 }
 
-function visible_avatar(string $value): int
+function select_avatar(string $value): int
 {
+    if ($value === '' || $value === 'random') {
+        $ids = db()->query('SELECT id FROM avatars WHERE visible = 1 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+        if ($ids === []) {
+            abort_request(422, 'Şu an seçilebilir avatar yok.');
+        }
+        return (int) $ids[random_int(0, count($ids) - 1)];
+    }
+
     $id = positive_id($value);
     if (!query('SELECT 1 FROM avatars WHERE id = ? AND visible = 1', [$id])->fetchColumn()) {
         abort_request(422, 'Kullanılabilir bir avatar seç.');
@@ -168,7 +180,7 @@ function register_account(): void
         if (site_settings()['registration_open'] !== '1') {
             abort_request(403, 'Yeni üyelikler şu an kapalı.');
         }
-        $avatar = visible_avatar(form_value('avatar_id'));
+        $avatar = select_avatar(form_value('avatar_id'));
         if (query('SELECT 1 FROM users WHERE username = ?', [$username])->fetchColumn()) {
             abort_request(422, 'Bu kullanıcı adı kullanılamıyor.');
         }
@@ -208,7 +220,7 @@ function change_password(array $user): void
             audit($user['id'], 'admin.password_changed', (string) $user['id']);
         }
     });
-    begin_login($user['id'], $user['session_version'] + 1);
+    begin_login($user['id'], $user['session_version'] + 1, $user['role'] === 'admin');
 }
 
 function avatar_class(?string $path): string

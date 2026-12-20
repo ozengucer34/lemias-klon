@@ -32,7 +32,7 @@ $holiday = $settings['holiday'] === '1';
         </nav>
         <div class="account">
             <?php if ($user): ?>
-                <?php if ($user['role'] === 'admin'): ?><a class="text-link" href="/admin">Yönetim</a><?php endif ?>
+                <?php if ($user['role'] === 'admin'): ?><a class="text-link" href="<?= ADMIN_PATH ?>">Yönetim</a><?php endif ?>
                 <a class="button button-outline profile-link" href="/profil">
                     <?php if ($user['avatar']): ?>
                         <span class="avatar mini<?= avatar_class($user['avatar']) ?>">
@@ -59,13 +59,13 @@ $holiday = $settings['holiday'] === '1';
     <aside class="admin-sidebar">
         <nav aria-label="Yönetim menüsü">
             <?php foreach ([
-                '/admin' => 'Genel bakış',
-                '/admin/ayarlar' => 'Site ayarları',
-                '/admin/icerik' => 'İçerikler',
-                '/admin/avatarlar' => 'Avatarlar',
-                '/admin/medya' => 'Medya kitaplığı',
-                '/admin/uyeler' => 'Üyeler',
-                '/admin/islemler' => 'İşlem geçmişi',
+                ADMIN_PATH => 'Genel bakış',
+                ADMIN_PATH . '/ayarlar' => 'Site ayarları',
+                ADMIN_PATH . '/icerik' => 'İçerikler',
+                ADMIN_PATH . '/avatarlar' => 'Avatarlar',
+                ADMIN_PATH . '/medya' => 'Medya kitaplığı',
+                ADMIN_PATH . '/uyeler' => 'Üyeler',
+                ADMIN_PATH . '/islemler' => 'İşlem geçmişi',
             ] as $route => $label): ?>
                 <a href="<?= h($route) ?>"<?= $route === $path ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>
             <?php endforeach ?>

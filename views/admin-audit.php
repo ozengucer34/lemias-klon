@@ -2,6 +2,9 @@
 <?php
 $labels = [
     'admin.login' => 'Yönetici girişi',
+    'admin.totp_enabled' => 'Yönetici iki adımlı doğrulamayı kurdu',
+    'admin.totp_reset' => 'Yönetici iki adımlı doğrulaması sıfırlandı',
+    'admin.totp_enrollment_issued' => 'İki adımlı doğrulama kurulum kodu oluşturuldu',
     'admin.password_changed' => 'Yönetici parolası değişti',
     'settings.saved' => 'Site ayarları kaydedildi',
     'content.saved' => 'İçerik kaydedildi',

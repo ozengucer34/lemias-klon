@@ -41,7 +41,9 @@ try {
     if (is_post()) {
         require_csrf();
     }
-    if ($path === '/admin' || str_starts_with($path, '/admin/')) {
+    if ($path === ADMIN_TOTP_PATH || $path === ADMIN_TOTP_PATH . '/qr') {
+        admin_totp_route($path, $context);
+    } elseif ($path === ADMIN_PATH || str_starts_with($path, ADMIN_PATH . '/')) {
         if ($user === null) {
             redirect('/giris');
         }

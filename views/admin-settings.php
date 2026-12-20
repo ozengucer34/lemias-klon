@@ -1,5 +1,5 @@
-<div class="admin-heading"><h1><?= h($title) ?></h1><a class="text-link" href="/admin/medya">Medya kitaplığı →</a></div>
-<form class="form admin-panel" action="/admin/ayarlar" method="post">
+<div class="admin-heading"><h1><?= h($title) ?></h1><a class="text-link" href="<?= ADMIN_PATH ?>/medya">Medya kitaplığı →</a></div>
+<form class="form admin-panel" action="<?= ADMIN_PATH ?>/ayarlar" method="post">
     <?= csrf_input() ?>
     <div class="field-grid">
         <?php foreach ($fields as $key => [$label, $type]): ?>
