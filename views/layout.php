@@ -9,8 +9,7 @@ $holiday = $settings['holiday'] === '1';
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="<?= h($settings['site_description']) ?>">
-    <title><?= h($title . ' · ' . $siteName) ?></title>
+    <?php require ROOT . '/views/seo-head.php' ?>
     <link rel="stylesheet" href="/assets/site.css">
     <?php if ($admin): ?><link rel="stylesheet" href="/assets/admin.css"><?php endif ?>
 </head>
@@ -67,6 +66,8 @@ $holiday = $settings['holiday'] === '1';
                 ADMIN_PATH . '/uyeler' => 'Üyeler',
                 ADMIN_PATH . '/sohbet' => 'Sohbet',
                 ADMIN_PATH . '/kodlar' => 'Yayın kodları',
+                ADMIN_PATH . '/odul-talepleri' => 'Ödül talepleri',
+                ADMIN_PATH . '/bilet-talepleri' => 'Bilet talepleri',
                 ADMIN_PATH . '/islemler' => 'İşlem geçmişi',
             ] as $route => $label): ?>
                 <a href="<?= h($route) ?>"<?= $route === $path ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>

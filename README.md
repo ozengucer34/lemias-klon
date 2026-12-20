@@ -32,6 +32,10 @@ Son komut 30 dakika geçerli bir kurulum kodu gösterir. `/giris` üzerinden par
 
 Yönetici site metinlerini, Noel temasını, logoyu, ana afişi, sohbet durumunu ve sosyal profilleri **Site ayarları** bölümünden düzenleyebilir. **İçerikler** bölümünde menü, ek afişler, sponsorlar, etkinlikler, yayıncılar, klipler ve duyurular düzenlenir. Yeni görseller önce **Medya kitaplığı** bölümüne yüklenir. **Yayın kodları** ekranında kullanım sınırı ve puan değeri belirlenir. **Sohbet** ekranından mesajların görünürlüğü yönetilir. **Avatarlar** ekranı kayıt ve profil seçimini, **Üyeler** ekranı hesap durumunu ve oturum iptalini yönetir.
 
+Çekiliş, bilet ve düello kayıtlarının durumunu, sonuç metnini ve sohbet akışında görünmesini **İçerikler** bölümünden düzenle. İçeriği silmek siteyi ve içerik listesini günceller. Hesap ve işlem geçmişi korunur. Üyeler **Bilet talepleri** ve **Ödül talepleri** üzerinden yapılan işlemleri profillerinden takip eder. Ödül talebi reddedilirse puan ve stok iade edilir. Oyun puanı aylık yenilenir ve topluluk puanından ayrı tutulur.
+
+Başlangıç içerikleri referans sitenin herkese açık kayıtlarından gelir. Tarihi çekilişler ve bilet kayıtları arşiv olarak işaretlenir. Store ürünleri panelden satışa açılır. Yayıncı kartının kapağı ve 12 başlangıç klibi Yeahmur'un açık Kick kanalından alınmıştır. Her klibin görseli, adı, tarihi ve bağlantısı panelden düzenlenebilir.
+
 Varsayılan yayıncı yeahmur, varsayılan kanallar `kick.com/yeahm7r` ve `instagram.com/yeahhm8r` adresleridir. Yayıncı kartı Kick kanalından alınmış bir yayın kapağıyla başlar. Yönetici bu kapağı panelden değiştirebilir. İlk kurulum, deponun avatar dizinindeki görsellerden hazırlanan 26 avatarı ekler. `init` mevcut veri ve ayarları koruyarak şema güncellemelerini uygular.
 
 ## Kontroller
@@ -47,3 +51,7 @@ Test kendi geçici veritabanında ve yerel portunda çalışır. Avatar ataması
 ## Kullanıma alma
 
 Apache2, PHP-FPM ve Cloudflare Tunnel ayarları [kurulum rehberinde](deploy/README.md) yer alır. Uygulama içi kontroller ve yayın öncesi doğrulamalar için [güvenlik notlarına](SECURITY.md) bakın.
+
+## Telegram girişi
+
+Yeahmur için BotFather'da bir bot oluştur. Yayın sunucusunda root oturumunda `python3 /srv/yeahmur/current/bin/telegram-auth.py` komutunu çalıştır ve tokeni gizli istemde gir. Komut botu doğrular ve HTTPS webhook'unu kaydeder. Bot tokeni uygulama verisine yazılmaz. Yönetici girişi Google Authenticator kullanmaya devam eder.

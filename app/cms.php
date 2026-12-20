@@ -11,7 +11,7 @@ function enabled_content(string $kind): array
 {
     return query(
         'SELECT c.*, m.path AS image FROM content c LEFT JOIN media m ON m.id = c.media_id
-         WHERE c.kind = ? AND c.visible = 1 ORDER BY c.sort_order, c.id',
+         WHERE c.kind = ? AND c.visible = 1 AND c.deleted_at IS NULL ORDER BY c.sort_order, c.id',
         [$kind]
     )->fetchAll();
 }
@@ -50,7 +50,7 @@ function validated_url(string $value, bool $internal = false, ?string $platform 
         return '';
     }
     if ($internal && (isset(portal_sections()[$value])
-        || in_array($value, ['/', '/yayincilar', '/duyurular', '/uye-ol', '/giris'], true)
+        || in_array($value, ['/', '/yayincilar', '/duyurular', '/uye-ol', '/giris', '/bonus-hunt', '/cark', '/turnuva'], true)
         || preg_match('~\A/sayfa/[a-z0-9][a-z0-9-]{0,79}\z~', $value))) {
         return $value;
     }
@@ -84,8 +84,8 @@ function save_settings(array $actor): void
             'media' => validate_media(form_value($key)) ?? '',
             'kick', 'instagram' => validated_url(text_field($key, 300, $label), false, $type),
             'url', 'link' => validated_url(text_field($key, 2048, $label), $type === 'link'),
-            'body' => text_field($key, 1200, $label, false, true),
-            default => text_field($key, 120, $label, $key === 'site_name'),
+            'body' => plain_copy(text_field($key, 1200, $label, false, true)),
+            default => plain_copy(text_field($key, 120, $label, $key === 'site_name')),
         };
     }
     transaction(static function () use ($values, $actor): void {
@@ -103,7 +103,7 @@ function slug_field(): string
 {
     $slug = strtolower(form_value('slug'));
     if (!preg_match('/\A[a-z0-9][a-z0-9-]{0,79}\z/', $slug)) {
-        abort_request(422, 'Adres adı 1–80 karakter olmalı. Küçük harf, rakam ve kısa çizgi kullan.');
+        abort_request(422, 'Adres adı 1-80 karakter olmalı. Küçük harf, rakam ve kısa çizgi kullan.');
     }
     return $slug;
 }
@@ -111,30 +111,41 @@ function slug_field(): string
 function save_content(string $kind, ?int $id, array $actor): void
 {
     $slug = slug_field();
-    $title = text_field('title', 120, 'Başlık', true);
-    $subtitle = text_field('subtitle', 120, 'Alt başlık');
-    $body = text_field('body', $kind === 'page' ? 12000 : 4000, 'Metin', false, true);
+    $title = plain_copy(text_field('title', 120, 'Başlık', true));
+    $subtitle = plain_copy(text_field('subtitle', 120, 'Alt başlık'));
+    $body = plain_copy(text_field('body', $kind === 'page' ? 12000 : 4000, 'Metin', false, true));
     $url = validated_url(text_field('url', 2048, 'Bağlantı', in_array($kind, ['menu', 'social', 'clip'], true)), $kind !== 'social');
     $mediaId = validate_media(form_value('media_id'));
     $sort = sort_order();
     $visible = form_value('visible') === '1' ? 1 : 0;
-    transaction(static function () use ($kind, $id, $actor, $slug, $title, $subtitle, $body, $url, $mediaId, $sort, $visible): void {
+    $details = catalog_form_details($kind);
+    transaction(static function () use ($kind, $id, $actor, $slug, $title, $subtitle, $body, $url, $mediaId, $sort, $visible, $details): void {
+        portal_require_active_account($actor);
         if (query('SELECT 1 FROM content WHERE kind = ? AND slug = ? AND id != ?', [$kind, $slug, $id ?? 0])->fetchColumn()) {
             abort_request(422, 'Bu adres adı zaten kullanılıyor.');
         }
         $data = [$slug, $title, $subtitle, $body, $url, $mediaId, $sort, $visible, time()];
         if ($id === null) {
             query(
-                'INSERT INTO content (slug, title, subtitle, body, url, media_id, sort_order, visible, updated_at, kind)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [...$data, $kind]
+                'INSERT INTO content (slug, title, subtitle, body, url, media_id, sort_order, visible, updated_at, kind, details)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [...$data, $kind, encode_details($details)]
             );
             $id = (int) db()->lastInsertId();
         } else {
+            $old = query('SELECT details FROM content WHERE id = ? AND kind = ? AND deleted_at IS NULL', [$id, $kind])->fetchColumn();
+            if ($old === false) {
+                abort_request(404, 'İçerik bulunamadı.');
+            }
+            $previous = json_decode($old, true, 16, JSON_THROW_ON_ERROR);
+            $merged = array_replace($previous, $details);
+            if ($kind === 'game' && (!$visible || ($previous['engine'] ?? '') !== ($merged['engine'] ?? ''))) {
+                return_open_game_points($id);
+            }
             $count = query(
                 'UPDATE content SET slug = ?, title = ?, subtitle = ?, body = ?, url = ?, media_id = ?, sort_order = ?,
-                 visible = ?, updated_at = ? WHERE kind = ? AND id = ?',
-                [...$data, $kind, $id]
+                 visible = ?, updated_at = ?, details = ? WHERE kind = ? AND id = ? AND deleted_at IS NULL',
+                [...$data, encode_details($merged), $kind, $id]
             )->rowCount();
             if ($count !== 1) {
                 abort_request(404, 'İçerik bulunamadı.');

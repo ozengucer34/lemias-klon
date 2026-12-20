@@ -2,7 +2,7 @@
 $chatOpen = $settings['chat_enabled'] === '1';
 $announcementsOpen = $settings['show_home_announcements'] === '1';
 $showAnnouncements = $announcementsOpen && (query_value('panel') === 'duyurular' || !$chatOpen);
-$chatRows = $chatOpen ? portal_chat_messages() : [];
+$chatRows = $chatOpen ? portal_activity() : [];
 ?>
 <aside class="portal-chat" id="sohbet" aria-label="Topluluk sohbeti" data-chat-enabled="<?= $chatOpen ? '1' : '0' ?>">
     <header class="portal-chat-header">
@@ -17,6 +17,16 @@ $chatRows = $chatOpen ? portal_chat_messages() : [];
         <p class="portal-chat-empty" data-chat-empty<?= $chatRows ? ' hidden' : '' ?>><?= $chatOpen ? 'Sohbette henüz mesaj yok.' : 'Sohbet şu an kapalı.' ?></p>
         <ul class="portal-chat-list" data-chat-list>
             <?php foreach ($chatRows as $message): ?>
+                <?php if ($message['type'] === 'event'): ?>
+                    <li class="portal-activity-item">
+                        <a href="<?= h($message['url']) ?>" class="portal-activity-card">
+                            <span class="portal-activity-image"><?php if ($message['image']): ?><img src="<?= h($message['image']) ?>" alt="" width="72" height="46"><?php else: ?><?= portal_icon('gift') ?><?php endif ?></span>
+                            <span class="portal-activity-copy"><small><?= h($message['label']) ?></small><strong><?= h($message['title']) ?></strong></span>
+                            <span aria-hidden="true">›</span>
+                        </a>
+                    </li>
+                    <?php continue ?>
+                <?php endif ?>
                 <li class="portal-message">
                     <span class="portal-message-avatar<?= avatar_class($message['avatar']) ?> avatar">
                         <?php if ($message['avatar']): ?><img src="<?= h($message['avatar']) ?>" alt="" width="30" height="30"><?php else: ?><?= h(mb_substr($message['name'], 0, 1)) ?><?php endif ?>

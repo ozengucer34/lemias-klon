@@ -32,6 +32,133 @@
         }
     });
 
+    const dialog = document.querySelector('[data-auth-dialog]');
+    if (dialog) {
+        const close = dialog.querySelector('[data-auth-close]');
+        (dialog.querySelector('input[name="username"]') || close).focus();
+        dialog.addEventListener('keydown', event => {
+            if (event.key === 'Escape') window.location.assign(close.href);
+            if (event.key !== 'Tab') return;
+            const focusable = [...dialog.querySelectorAll('a[href], button, input, select')]
+                .filter(control => !control.disabled && control.getClientRects().length);
+            const first = focusable[0];
+            const last = focusable.at(-1);
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        });
+    }
+    document.querySelectorAll('[data-password-toggle]').forEach(button => button.addEventListener('click', () => {
+        const input = document.getElementById(button.getAttribute('aria-controls'));
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(show));
+        button.setAttribute('aria-label', show ? 'Şifreyi gizle' : 'Şifreyi göster');
+    }));
+    document.querySelectorAll('form[data-confirm]').forEach(form => form.addEventListener('submit', event => {
+        if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+    }));
+
+    const replayStake = document.querySelector('[data-replay-stake]');
+    if (replayStake) {
+        const amount = document.querySelector('[data-replay-amount]');
+        const output = document.querySelector('[data-replay-multiplier]');
+        const multiplier = new Intl.NumberFormat('tr-TR', {maximumFractionDigits: 2});
+        const display = () => {
+            output.textContent = replayStake.valueAsNumber > 0 && amount.valueAsNumber > 0
+                ? multiplier.format(amount.valueAsNumber / replayStake.valueAsNumber) + 'x' : '-';
+        };
+        replayStake.addEventListener('input', display);
+        amount.addEventListener('input', display);
+    }
+
+    document.querySelectorAll('[data-telegram-form]').forEach(form => {
+        const start = form.querySelector('button');
+        const normal = form.closest('[data-telegram-default]');
+        const waiting = normal.parentElement.querySelector('[data-telegram-wait]');
+        const error = form.querySelector('[data-telegram-error]');
+        const link = waiting.querySelector('[data-telegram-link]');
+        let run = 0;
+        const leave = (message = '') => {
+            run++;
+            waiting.hidden = true;
+            normal.hidden = false;
+            start.disabled = false;
+            error.textContent = message;
+            error.hidden = !message;
+            start.focus();
+        };
+        waiting.querySelector('[data-telegram-back]').addEventListener('click', () => leave());
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const data = new FormData(form);
+            if (data.get('purpose') === 'register') {
+                if (!document.querySelector('[data-auth-adult]')?.checked) {
+                    leave('Kayıt için yaş koşulunu onayla.');
+                    return;
+                }
+                data.set('adult', '1');
+            }
+            start.disabled = true;
+            error.hidden = true;
+            const active = ++run;
+            try {
+                const response = await fetch(form.action, {method: 'POST', body: new URLSearchParams(data)});
+                if (!response.ok) {
+                    leave(response.status === 503 ? 'Telegram girişi henüz hazır değil.' : 'Telegram isteği başlatılamadı.');
+                    return;
+                }
+                const challenge = await response.json();
+                if (!/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=[a-f0-9]{48}$/.test(challenge.url)) {
+                    leave('Telegram bağlantısı geçersiz.');
+                    return;
+                }
+                link.href = challenge.url;
+                waiting.querySelector('[data-telegram-code]').textContent = challenge.code;
+                normal.hidden = true;
+                waiting.hidden = false;
+                link.focus();
+                const until = Date.now() + challenge.seconds * 1000;
+                const poll = async () => {
+                    if (run !== active) return;
+                    if (Date.now() >= until) return leave('Telegram isteğinin süresi doldu.');
+                    try {
+                        if (!document.hidden) {
+                            const reply = await fetch('/telegram/durum', {
+                                method: 'POST', body: new URLSearchParams({csrf: data.get('csrf')}),
+                            });
+                            if (reply.ok) {
+                                const result = await reply.json();
+                                if (run !== active) return;
+                                if (result.status === 'approved' && ['/profil', '/profil#parola'].includes(result.url)) {
+                                    window.location.assign(result.url);
+                                    return;
+                                }
+                                if (result.status !== 'waiting') {
+                                    const message = result.status === 'unlinked'
+                                        ? 'Telegram hesabı bağlanamadı. Bu hesapla kayıt olabilir veya profilinden bağlayabilirsin.'
+                                        : 'Telegram isteği sona erdi.';
+                                    leave(message);
+                                    return;
+                                }
+                            }
+                        }
+                    } catch {
+                        // Retry within the original challenge lifetime.
+                    }
+                    window.setTimeout(poll, 2200);
+                };
+                window.setTimeout(poll, 1500);
+            } catch {
+                leave('Telegram bağlantısı kurulamadı.');
+            }
+        });
+    });
+
     const carousel = document.querySelector('[data-slideshow]');
     if (carousel) {
         const slides = [...carousel.querySelectorAll('[data-slide]')];
@@ -79,7 +206,36 @@
     const empty = chat.querySelector('[data-chat-empty]');
     let previous = '';
     let fetching = false;
+    const makeEvent = data => {
+        const row = document.createElement('li');
+        row.className = 'portal-activity-item';
+        const card = document.createElement('a');
+        card.className = 'portal-activity-card';
+        if (/^\/etkinlik\/(raffle|ticket|duel|tournament)\/[a-z0-9-]+$/.test(data.url)) card.href = data.url;
+        const art = document.createElement('span');
+        art.className = 'portal-activity-image';
+        if (/^\/(?:assets\/(?:[a-z0-9-]+\/)*[a-z0-9-]+|medya\/u-[a-f0-9]{32})\.webp$/.test(data.image || '')) {
+            const img = document.createElement('img');
+            img.src = data.image;
+            img.alt = '';
+            art.append(img);
+        }
+        const copy = document.createElement('span');
+        copy.className = 'portal-activity-copy';
+        const label = document.createElement('small');
+        label.textContent = data.label;
+        const title = document.createElement('strong');
+        title.textContent = data.title;
+        copy.append(label, title);
+        const arrow = document.createElement('span');
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = '›';
+        card.append(art, copy, arrow);
+        row.append(card);
+        return row;
+    };
     const makeMessage = data => {
+        if (data.type === 'event') return makeEvent(data);
         const row = document.createElement('li');
         row.className = 'portal-message';
         const portrait = document.createElement('span');

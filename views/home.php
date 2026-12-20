@@ -39,7 +39,7 @@ $activeSlide = $activeSlide === false ? 0 : $activeSlide;
             <?php if ($kickPortrait): ?><span class="avatar portal-stream-avatar"><img src="<?= h($kickPortrait) ?>" alt="" width="44" height="44"></span><?php endif ?>
             <div class="portal-shortcut-copy">
                 <h2><?php if ($settings['kick_live'] === '1'): ?><span class="portal-live-dot" aria-hidden="true"></span><?php endif ?><?= h($streamer['title'] ?? $settings['site_name']) ?><?= $settings['kick_live'] === '1' ? ' yayında' : ' Kick’te' ?></h2>
-                <a href="/yayincilar">Yayıncılar · Kick</a>
+                <a href="/yayincilar">Yayıncılar - Kick</a>
             </div>
             <a class="portal-button" href="<?= h($settings['kick_url']) ?>" target="_blank" rel="noopener noreferrer">İzle</a>
         </article>
@@ -98,7 +98,7 @@ $activeSlide = $activeSlide === false ? 0 : $activeSlide;
 
 <?php
 $networks = [
-    ['Instagram', 'brand-instagram', 'Fotoğraflar ve hikâyeler', $settings['instagram_url'], 'Takip Et', 'pink'],
+    ['Instagram', 'brand-instagram', 'Fotoğraflar ve hikayeler', $settings['instagram_url'], 'Takip Et', 'pink'],
     ['Kick', 'brand-kick', 'Canlı yayınlar', $settings['kick_url'], 'Takip Et', 'green'],
     ['Telegram', 'brand-telegram', 'Etkinlik duyuruları', $settings['telegram_url'], 'Aramıza Katıl', 'blue'],
     ['YouTube', 'brand-youtube', 'Videolar ve klipler', $settings['youtube_url'], 'Takip Et', 'red'],

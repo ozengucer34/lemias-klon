@@ -46,7 +46,7 @@ function verify_request(): string
         header('Strict-Transport-Security: max-age=31536000');
     }
     $path = explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0];
-    if (strlen($path) > 250 || !preg_match('~\A/(?:[a-z0-9_/-]*|medya/u-[a-f0-9]{32}\.webp)\z~D', $path)) {
+    if (strlen($path) > 250 || !preg_match('~\A/(?:[a-z0-9_/-]*|medya/u-[a-f0-9]{32}\.webp|robots\.txt|sitemap\.xml)\z~D', $path)) {
         abort_request(404, 'Sayfa bulunamadı.');
     }
     return $path;
@@ -71,6 +71,12 @@ function redirect(string $path): never
     // Callers supply fixed routes or locally validated slugs and identifiers.
     header('Location: ' . $path, true, 303);
     exit;
+}
+
+function send_json(array $data): void
+{
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 }
 
 function form_value(string $key): string

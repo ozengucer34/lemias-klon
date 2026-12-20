@@ -40,7 +40,8 @@ function current_user(): ?array
     }
     $now = time();
     $user = query(
-        'SELECT u.id, u.username, u.display_name, u.role, u.avatar_id, u.session_version, u.points,
+        'SELECT u.id, u.username, u.display_name, u.role, u.avatar_id, u.session_version, u.points, u.vip, u.telegram_only,
+                EXISTS(SELECT 1 FROM telegram_accounts t WHERE t.user_id = u.id) AS telegram_linked,
                 u.totp_secret IS NOT NULL AS has_totp, m.path AS avatar
          FROM users u LEFT JOIN avatars a ON a.id = u.avatar_id LEFT JOIN media m ON m.id = a.media_id
          WHERE u.id = ? AND u.enabled = 1',
@@ -70,7 +71,7 @@ function username_field(): string
 {
     $username = strtolower(trim(form_value('username')));
     if (!preg_match('/\A[a-z0-9][a-z0-9_-]{2,23}\z/', $username)) {
-        abort_request(422, 'Kullanıcı adı 3–24 karakter olmalı. Harf, rakam, alt çizgi ve kısa çizgi kullanabilirsin.');
+        abort_request(422, 'Kullanıcı adı 3-24 karakter olmalı. Harf, rakam, alt çizgi ve kısa çizgi kullanabilirsin.');
     }
     return $username;
 }
@@ -79,7 +80,7 @@ function validate_new_password(string $password, int $minimum = 12): void
 {
     if (strlen($password) > 512 || !mb_check_encoding($password, 'UTF-8')
         || str_contains($password, "\0") || mb_strlen($password) < $minimum || mb_strlen($password) > 128) {
-        abort_request(422, 'Parola ' . $minimum . '–128 karakter olmalı.');
+        abort_request(422, 'Parola ' . $minimum . '-128 karakter olmalı.');
     }
 }
 
@@ -125,18 +126,20 @@ function rate_limit(string $scope, string $bucket, int $period, int $limit): voi
 function login_account(): array
 {
     rate_limit('login_ip', client_bucket(), 300, 20);
-    $username = strtolower(trim(form_value('username')));
+    $identifier = strtolower(trim(form_value('username')));
     $password = form_value('password');
-    if (!preg_match('/\A[a-z0-9][a-z0-9_-]{2,23}\z/', $username) || strlen($password) > 512
+    $email = strlen($identifier) <= 254 && filter_var($identifier, FILTER_VALIDATE_EMAIL);
+    if ((!$email && !preg_match('/\A[a-z0-9][a-z0-9_-]{2,23}\z/', $identifier)) || strlen($password) > 512
         || str_contains($password, "\0")) {
-        abort_request(422, 'Kullanıcı adı veya parola hatalı.');
+        abort_request(422, 'Giriş bilgileri hatalı.');
     }
-    rate_limit('login_account', $username, 300, 8);
-    $user = query('SELECT id, password_hash, role, enabled, session_version FROM users WHERE username = ?', [$username])->fetch();
+    $field = $email ? 'email' : 'username';
+    $user = query("SELECT id, password_hash, role, enabled, session_version FROM users WHERE $field = ?", [$identifier])->fetch();
+    rate_limit('login_account', $user ? (string) $user['id'] : $identifier, 300, 8);
     $hash = $user['password_hash'] ?? query('SELECT value FROM settings WHERE name = ?', ['dummy_hash'])->fetchColumn();
     $matches = password_verify($password, (string) $hash);
     if (!$matches || !$user || !(int) $user['enabled']) {
-        abort_request(422, 'Kullanıcı adı veya parola hatalı.');
+        abort_request(422, 'Giriş bilgileri hatalı.');
     }
     if (password_needs_rehash($hash, PASSWORD_ARGON2ID, PASSWORD_OPTIONS)) {
         query('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?', [hash_password($password), $user['id'], $hash]);
@@ -170,13 +173,20 @@ function register_account(): void
 {
     rate_limit('register_ip', client_bucket(), 3600, 8);
     $username = username_field();
+    if (form_value('adult') !== '1') {
+        abort_request(422, 'Kayıt için yaş koşulunu onayla.');
+    }
+    $email = strtolower(text_field('email', 254, 'E-posta'));
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        abort_request(422, 'E-posta adresi geçersiz.');
+    }
     $password = form_value('password');
     validate_new_password($password);
     if ($password !== form_value('confirm_password')) {
         abort_request(422, 'Parola tekrarı eşleşmiyor.');
     }
     $hash = hash_password($password);
-    $id = transaction(static function () use ($username, $hash): int {
+    $id = transaction(static function () use ($username, $email, $hash): int {
         if (site_settings()['registration_open'] !== '1') {
             abort_request(403, 'Yeni üyelikler şu an kapalı.');
         }
@@ -184,9 +194,12 @@ function register_account(): void
         if (query('SELECT 1 FROM users WHERE username = ?', [$username])->fetchColumn()) {
             abort_request(422, 'Bu kullanıcı adı kullanılamıyor.');
         }
+        if ($email !== '' && query('SELECT 1 FROM users WHERE email = ?', [$email])->fetchColumn()) {
+            abort_request(422, 'Bu e-posta adresi kullanılamıyor.');
+        }
         query(
-            'INSERT INTO users (username, display_name, password_hash, avatar_id, created_at) VALUES (?, ?, ?, ?, ?)',
-            [$username, $username, $hash, $avatar, time()]
+            'INSERT INTO users (username, display_name, email, password_hash, avatar_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [$username, $username, $email === '' ? null : $email, $hash, $avatar, time()]
         );
         return (int) db()->lastInsertId();
     });
@@ -203,13 +216,13 @@ function change_password(array $user): void
         abort_request(422, 'Parola tekrarı eşleşmiyor.');
     }
     $hash = query('SELECT password_hash FROM users WHERE id = ?', [$user['id']])->fetchColumn();
-    if (strlen($current) > 512 || str_contains($current, "\0") || !password_verify($current, (string) $hash)) {
+    if (!can_set_password($user) && (strlen($current) > 512 || str_contains($current, "\0") || !password_verify($current, (string) $hash))) {
         abort_request(422, 'Mevcut parola hatalı.');
     }
     $replacement = hash_password($new);
     transaction(static function () use ($replacement, $user, $hash): void {
         $changed = query(
-            'UPDATE users SET password_hash = ?, session_version = session_version + 1
+            'UPDATE users SET password_hash = ?, telegram_only = 0, session_version = session_version + 1
              WHERE id = ? AND password_hash = ? AND session_version = ? AND enabled = 1',
             [$replacement, $user['id'], $hash, $user['session_version']]
         )->rowCount();
@@ -221,6 +234,11 @@ function change_password(array $user): void
         }
     });
     begin_login($user['id'], $user['session_version'] + 1, $user['role'] === 'admin');
+}
+
+function can_set_password(array $user): bool
+{
+    return $user['role'] === 'member' && ($user['telegram_only'] || time() - ($_SESSION['telegram_recovered'] ?? 0) <= 300);
 }
 
 function avatar_class(?string $path): string

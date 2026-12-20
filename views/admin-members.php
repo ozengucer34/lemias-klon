@@ -13,10 +13,11 @@
                         <form class="actions" action="<?= ADMIN_PATH ?>/uyeler" method="post">
                             <?= csrf_input() ?>
                             <input type="hidden" name="id" value="<?= h($entry['id']) ?>">
+                            <button class="button button-quiet" name="operation" value="<?= $entry['vip'] ? 'vip-off' : 'vip-on' ?>"><?= $entry['vip'] ? 'VIP kaldır' : 'VIP yap' ?></button>
                             <button class="button button-outline" name="operation" value="<?= $entry['enabled'] ? 'disable' : 'enable' ?>"><?= $entry['enabled'] ? 'Hesabı kapat' : 'Hesabı aç' ?></button>
                             <?php if ($entry['enabled']): ?><button class="button button-quiet" name="operation" value="revoke">Oturumları kapat</button><?php endif ?>
                         </form>
-                    <?php else: ?>—<?php endif ?>
+                    <?php else: ?>-<?php endif ?>
                 </td>
             </tr>
         <?php endforeach ?>

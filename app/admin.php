@@ -35,12 +35,17 @@ function admin_route(string $path, array $context): void
             $base = ADMIN_PATH . '/icerik?tip=' . $kind;
             $id = query_value('id') !== '' ? positive_id(query_value('id')) : null;
             if (is_post()) {
+                if ($id !== null && form_value('operation') === 'delete') {
+                    delete_content($kind, $id, $actor);
+                    flash('İçerik silindi.');
+                    redirect($base);
+                }
                 save_content($kind, $id, $actor);
                 flash('İçerik kaydedildi.');
                 redirect($base);
             }
-            $items = query('SELECT * FROM content WHERE kind = ? ORDER BY sort_order, id', [$kind])->fetchAll();
-            $item = $id === null ? null : query('SELECT * FROM content WHERE kind = ? AND id = ?', [$kind, $id])->fetch();
+            $items = query('SELECT * FROM content WHERE kind = ? AND deleted_at IS NULL ORDER BY sort_order, id', [$kind])->fetchAll();
+            $item = $id === null ? null : query('SELECT * FROM content WHERE kind = ? AND id = ? AND deleted_at IS NULL', [$kind, $id])->fetch();
             if ($item === false) {
                 abort_request(404, 'İçerik bulunamadı.');
             }
@@ -84,7 +89,7 @@ function admin_route(string $path, array $context): void
             }
             $page = query_value('sayfa') !== '' ? min(100000, positive_id(query_value('sayfa'))) : 1;
             $items = query(
-                'SELECT id, username, display_name, role, enabled, created_at FROM users ORDER BY id DESC LIMIT 31 OFFSET ?',
+                'SELECT id, username, display_name, role, enabled, vip, created_at FROM users ORDER BY id DESC LIMIT 31 OFFSET ?',
                 [($page - 1) * 30]
             )->fetchAll();
             render('admin-members', $context + ['title' => 'Üyeler', 'items' => array_slice($items, 0, 30), 'page' => $page, 'hasMore' => count($items) > 30]);
@@ -119,6 +124,23 @@ function admin_route(string $path, array $context): void
             )->fetchAll();
             render('admin-promos', $context + ['title' => 'Yayın kodları', 'items' => $items]);
             return;
+        case ADMIN_PATH . '/odul-talepleri':
+        case ADMIN_PATH . '/bilet-talepleri':
+            allow_methods('GET', 'POST');
+            $ticket = $path === ADMIN_PATH . '/bilet-talepleri';
+            $table = $ticket ? 'ticket_claims' : 'store_orders';
+            if (is_post()) {
+                resolve_request($actor, $table);
+                flash('Talep güncellendi.');
+                redirect($path);
+            }
+            $items = db()->query(
+                "SELECT r.*, u.username, c.title AS content_title FROM $table r
+                 JOIN users u ON u.id = r.user_id JOIN content c ON c.id = r.content_id
+                 ORDER BY r.status <> 'pending', r.id DESC LIMIT 100"
+            )->fetchAll();
+            render('admin-requests', $context + ['title' => $ticket ? 'Bilet talepleri' : 'Ödül talepleri', 'ticket' => $ticket, 'items' => $items]);
+            return;
     }
 
     abort_request(404, 'Panel sayfası bulunamadı.');
@@ -133,11 +155,11 @@ function update_member(array $actor): void
 {
     $id = positive_id(form_value('id'));
     $operation = form_value('operation');
-    if (!in_array($operation, ['disable', 'enable', 'revoke'], true)) {
+    if (!in_array($operation, ['disable', 'enable', 'revoke', 'vip-on', 'vip-off'], true)) {
         abort_request(422, 'İşlem geçersiz.');
     }
     transaction(static function () use ($actor, $id, $operation): void {
-        $member = query("SELECT enabled FROM users WHERE id = ? AND role = 'member'", [$id])->fetch();
+        $member = query("SELECT enabled, vip FROM users WHERE id = ? AND role = 'member'", [$id])->fetch();
         if (!$member) {
             abort_request(404, 'Üye hesabı bulunamadı.');
         }
@@ -146,7 +168,8 @@ function update_member(array $actor): void
             'enable' => 1,
             default => $member['enabled'],
         };
-        query('UPDATE users SET enabled = ?, session_version = session_version + 1 WHERE id = ?', [$enabled, $id]);
+        $vip = match ($operation) { 'vip-on' => 1, 'vip-off' => 0, default => $member['vip'] };
+        query('UPDATE users SET enabled = ?, vip = ?, session_version = session_version + 1 WHERE id = ?', [$enabled, $vip, $id]);
         audit($actor['id'], 'member.' . $operation, (string) $id);
     });
 }

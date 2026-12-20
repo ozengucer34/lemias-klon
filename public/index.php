@@ -6,6 +6,7 @@ ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 require dirname(__DIR__) . '/app/bootstrap.php';
 require ROOT . '/app/site.php';
+require ROOT . '/app/catalog-routes.php';
 require ROOT . '/app/admin.php';
 
 response_headers();
@@ -13,6 +14,14 @@ $context = [];
 try {
     $path = verify_request();
     ensure_schema();
+    if ($path === '/robots.txt' || $path === '/sitemap.xml') {
+        seo_endpoint($path);
+        return;
+    }
+    if ($path === '/telegram/guncelleme') {
+        telegram_webhook();
+        return;
+    }
     if ($path === '/hazirlik') {
         allow_methods('GET');
         db()->query('SELECT 1 FROM settings LIMIT 1')->fetchColumn();
@@ -46,8 +55,10 @@ try {
         require_csrf();
     }
     if ($path === ADMIN_TOTP_PATH || $path === ADMIN_TOTP_PATH . '/qr') {
+        header('X-Robots-Tag: noindex');
         admin_totp_route($path, $context);
     } elseif ($path === ADMIN_PATH || str_starts_with($path, ADMIN_PATH . '/')) {
+        header('X-Robots-Tag: noindex');
         if ($user === null) {
             redirect('/giris');
         }

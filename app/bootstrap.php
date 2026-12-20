@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 const ROOT = __DIR__ . '/..';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const ADMIN_PATH = '/gizlipanel_oyeah';
 const ADMIN_TOTP_PATH = ADMIN_PATH . '/iki-adimli';
 const UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -17,6 +17,11 @@ require __DIR__ . '/accounts.php';
 require __DIR__ . '/cms.php';
 require __DIR__ . '/admin-totp.php';
 require __DIR__ . '/portal.php';
+require __DIR__ . '/catalog.php';
+require __DIR__ . '/community.php';
+require __DIR__ . '/game-rounds.php';
+require __DIR__ . '/telegram.php';
+require __DIR__ . '/seo.php';
 
 function development(): bool
 {
@@ -137,6 +142,11 @@ function initialize(): void
         if ($version === 2) {
             db()->exec(file_get_contents(ROOT . '/database/003-community-portal.sql'));
             seed_portal();
+            $version = 3;
+        }
+        if ($version === 3) {
+            db()->exec(file_get_contents(ROOT . '/database/004-page-catalog.sql'));
+            seed_catalog();
         }
         initialize_totp_key();
     });

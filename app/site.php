@@ -6,31 +6,13 @@ function site_route(string $path, array $context): void
 {
     $settings = $context['settings'];
     $user = $context['user'];
-    $section = portal_sections()[$path] ?? null;
-    if ($section !== null) {
-        allow_methods('GET');
-        [$sectionKind, $title, $sectionIcon, $emptyMessage] = $section;
-        $entries = enabled_content($sectionKind);
-        $participates = in_array($sectionKind, ['raffle', 'duel', 'tournament'], true);
-        $counts = $participates ? portal_event_counts() : [];
-        $joined = $participates || $sectionKind === 'ticket' ? portal_joined_events($user) : [];
-        render('portal-section', $context + compact('sectionKind', 'title', 'sectionIcon', 'emptyMessage', 'entries', 'participates', 'counts', 'joined'));
+    if (catalog_route($path, $context)) {
         return;
     }
     switch ($path) {
         case '/':
             allow_methods('GET');
-            render('home', $context + [
-                'title' => 'Anasayfa',
-                'heroImage' => media_path($settings['hero_image']),
-                'slides' => array_slice(enabled_content('slide'), 0, 8),
-                'streamer' => $settings['show_home_streamers'] === '1' ? (enabled_content('streamer')[0] ?? null) : null,
-                'sponsors' => array_slice(enabled_content('sponsor'), 0, 4),
-                'raffles' => array_slice(enabled_content('raffle'), 0, 2),
-                'duels' => array_slice(enabled_content('duel'), 0, 2),
-                'counts' => portal_event_counts(),
-                'joined' => portal_joined_events($user),
-            ]);
+            render('home', $context + portal_home_data($settings, $user) + ['title' => 'Anasayfa']);
             return;
         case '/ara':
             allow_methods('GET');
@@ -61,6 +43,7 @@ function site_route(string $path, array $context): void
             allow_methods('GET');
             render('streamers', $context + [
                 'title' => $settings['streamers_title'],
+                'description' => $settings['streamers_text'],
                 'streamers' => enabled_content('streamer'),
                 'clips' => enabled_content('clip'),
             ]);
@@ -69,66 +52,22 @@ function site_route(string $path, array $context): void
             allow_methods('GET');
             render('announcements', $context + [
                 'title' => $settings['announcements_title'],
+                'description' => $settings['announcements_text'],
                 'items' => enabled_content('announcement'),
             ]);
             return;
         case '/giris':
-            allow_methods('GET', 'POST');
-            if ($user) {
-                redirect($user['role'] === 'admin' ? ADMIN_PATH : '/profil');
-            }
-            $data = ['title' => 'Giriş Yap', 'register' => false, 'username' => '', 'errorMessage' => '',
-                'authImage' => media_path($settings['auth_image'])];
-            if (is_post()) {
-                try {
-                    $account = login_account();
-                    redirect($account['role'] === 'admin' ? ADMIN_TOTP_PATH : '/profil');
-                } catch (HttpError $error) {
-                    if ($error->status !== 422) {
-                        throw $error;
-                    }
-                    $data['username'] = substr(form_value('username'), 0, 24);
-                    $data['errorMessage'] = $error->getMessage();
-                    render('auth', $context + $data, 422);
-                    return;
-                }
-            }
-            render('auth', $context + $data);
-            return;
         case '/uye-ol':
-            allow_methods('GET', 'POST');
-            if ($user) {
-                redirect('/profil');
-            }
-            if ($settings['registration_open'] !== '1') {
-                abort_request(403, 'Yeni üyelikler şu an kapalı.');
-            }
-            $data = [
-                'title' => 'Üye Ol',
-                'register' => true,
-                'avatars' => avatar_choices(),
-                'username' => '',
-                'avatarId' => 'random',
-                'errorMessage' => '',
-                'authImage' => media_path($settings['auth_image']),
-            ];
-            if (is_post()) {
-                try {
-                    register_account();
-                    flash('Topluluğa hoş geldin!');
-                    redirect('/profil');
-                } catch (HttpError $error) {
-                    if ($error->status !== 422) {
-                        throw $error;
-                    }
-                    $data['username'] = substr(form_value('username'), 0, 24);
-                    $data['avatarId'] = form_value('avatar_id') ?: 'random';
-                    $data['errorMessage'] = $error->getMessage();
-                    render('auth', $context + $data, 422);
-                    return;
-                }
-            }
-            render('auth', $context + $data);
+        case '/sifremi-unuttum':
+            auth_route($path, $context);
+            return;
+        case '/telegram/baslat':
+            allow_methods('POST');
+            telegram_begin($user);
+            return;
+        case '/telegram/durum':
+            allow_methods('POST');
+            telegram_poll($user);
             return;
         case '/cikis':
             allow_methods('POST');
@@ -169,11 +108,11 @@ function site_route(string $path, array $context): void
         allow_methods('GET');
         $item = query(
             "SELECT c.*, m.path AS image FROM content c LEFT JOIN media m ON m.id = c.media_id
-             WHERE c.kind = 'page' AND c.slug = ? AND c.visible = 1",
+             WHERE c.kind = 'page' AND c.slug = ? AND c.visible = 1 AND c.deleted_at IS NULL",
             [$matches[1]]
         )->fetch();
         if ($item) {
-            render('page', $context + ['title' => $item['title'], 'item' => $item]);
+            render('page', $context + ['title' => $item['title'], 'description' => $item['body'], 'item' => $item]);
             return;
         }
     }

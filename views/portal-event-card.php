@@ -4,7 +4,7 @@
         <span class="portal-event-icon"><?= portal_icon($item['kind'] === 'duel' ? 'swords' : ($item['kind'] === 'tournament' ? 'trophy' : 'gift')) ?></span>
         <div>
             <h3><?= h($item['title']) ?></h3>
-            <p><?= h($counts[$item['id']] ?? 0) ?> katılımcı<?= $item['subtitle'] !== '' ? ' · ' . h($item['subtitle']) : '' ?></p>
+            <p><?= h($counts[$item['id']] ?? 0) ?> katılımcı<?= $item['subtitle'] !== '' ? ' - ' . h($item['subtitle']) : '' ?></p>
         </div>
         <?php if (in_array($item['id'], $joined, true)): ?>
             <span class="portal-state"><?= portal_icon('circle-check') ?> Katıldın</span>

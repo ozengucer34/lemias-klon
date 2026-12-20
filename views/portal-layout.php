@@ -1,7 +1,10 @@
 <?php
 $siteName = $settings['site_name'];
 $holiday = $settings['holiday'] === '1';
-$communityPaths = ['/turnuva', '/sizden-gelenler', '/yayincilar'];
+$communityPaths = ['/vip', '/turnuva', '/sizden-gelenler', '/yayincilar'];
+$activePath = isset($authMode) ? '/' : ($path === '/bonus-hunt' ? '/duello' : $path);
+$openDuelCount = count(array_filter(enabled_content('duel'), 'event_open'));
+$tournaments = enabled_content('tournament');
 $navIcons = ['/' => 'home', '/yayincilar' => 'user', '/duyurular' => 'speakerphone'];
 foreach (portal_sections() as $navPath => $details) {
     $navIcons[$navPath] = $details[2];
@@ -12,16 +15,16 @@ foreach (portal_sections() as $navPath => $details) {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="<?= h($settings['site_description']) ?>">
-    <title><?= h($title . ' · ' . $siteName) ?></title>
+    <?php require ROOT . '/views/seo-head.php' ?>
     <link rel="stylesheet" href="/assets/site.css">
     <link rel="stylesheet" href="/assets/portal/icons.css">
-    <link rel="stylesheet" href="/assets/portal/portal.css">
-    <script defer src="/assets/portal/portal.js"></script>
+    <link rel="stylesheet" href="/assets/portal/portal.css?v=4">
+    <link rel="stylesheet" href="/assets/portal/catalog.css">
+    <script defer src="/assets/portal/portal.js?v=4"></script>
 </head>
 <body class="portal<?= $holiday ? ' holiday' : '' ?>">
 <a class="skip" href="#icerik">İçeriğe geç</a>
-<div class="portal-shell">
+<div class="portal-shell"<?= isset($authMode) ? ' inert' : '' ?>>
     <aside class="portal-side" id="portal-navigation" aria-label="Site menüsü">
         <div class="portal-brand-row">
             <a class="portal-brand" href="/" aria-label="<?= h($siteName) ?> anasayfa">
@@ -35,9 +38,14 @@ foreach (portal_sections() as $navPath => $details) {
                 <?php $links = array_filter($menu, static fn (array $link): bool => in_array($link['url'], $communityPaths, true) === $communityGroup) ?>
                 <?php if ($links && $communityGroup): ?><p class="portal-nav-caption">Topluluk</p><?php endif ?>
                 <?php foreach ($links as $link): ?>
-                    <a class="portal-nav-link<?= $link['url'] === '/sponsors' ? ' nav-sponsors' : '' ?>" href="<?= h($link['url']) ?>"<?= $path === $link['url'] ? ' aria-current="page"' : '' ?> title="<?= h($link['title']) ?>" rel="noopener noreferrer">
+                    <a class="portal-nav-link<?= $link['url'] === '/sponsors' ? ' nav-sponsors' : '' ?>" href="<?= h($link['url']) ?>"<?= $activePath === $link['url'] ? ' aria-current="page"' : '' ?> title="<?= h($link['title']) ?>" rel="noopener noreferrer">
                         <?= portal_icon($navIcons[$link['url']] ?? 'external-link') ?>
-                        <span><?= h($link['title']) ?></span>
+                        <span class="portal-nav-text"><?= h($link['title']) ?></span>
+                        <?php if ($link['url'] === '/duello' && $openDuelCount): ?>
+                            <span class="catalog-tag gold portal-nav-badge"><?= h($openDuelCount) ?></span>
+                        <?php elseif ($link['url'] === '/vip' && $tournaments && catalog_meta($tournaments[0])['state'] === 'paused'): ?>
+                            <span class="catalog-tag gold portal-nav-badge">Yakında</span>
+                        <?php endif ?>
                     </a>
                 <?php endforeach ?>
             <?php endforeach ?>
@@ -81,14 +89,12 @@ foreach (portal_sections() as $navPath => $details) {
             <?php if ($notice !== ''): ?><p class="notice" role="status"><?= h($notice) ?></p><?php endif ?>
             <?php require ROOT . '/views/' . $view . '.php' ?>
         </main>
-        <footer class="portal-footer">
-            <span><?= h($settings['footer_text']) ?></span>
-            <?php foreach ($pages as $page): ?><a href="/sayfa/<?= h($page['slug']) ?>"><?= h($page['title']) ?></a><?php endforeach ?>
-        </footer>
+        <?php require ROOT . '/views/portal-footer.php' ?>
     </div>
 
     <?php require ROOT . '/views/portal-chat.php' ?>
     <button class="portal-backdrop" type="button" data-close-drawers aria-label="Açık menüyü kapat" tabindex="-1"></button>
 </div>
+<?php if (isset($authMode)): ?><?php require ROOT . '/views/auth.php' ?><?php endif ?>
 </body>
 </html>

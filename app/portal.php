@@ -12,7 +12,7 @@ function portal_sections(): array
         '/oyunlar' => ['game', 'Oyunlar ve Çark', 'steering-wheel', 'Şu an yayımlanmış oyun yok.'],
         '/duello' => ['duel', 'Düello ve Bonus Hunt', 'swords', 'Şu an açık düello yok.'],
         '/deneme-bonuslari' => ['bonus', 'Deneme Bonusları', 'star', 'Şu an yayımlanmış bonus yok.'],
-        '/turnuva' => ['tournament', 'Turnuva', 'trophy', 'Şu an açık turnuva yok.'],
+        '/vip' => ['tournament', '6Q Turnuva', 'trophy', 'Şu an açık turnuva yok.'],
         '/sizden-gelenler' => ['community', 'Sizden Gelenler', 'player-play', 'Henüz topluluk paylaşımı yok.'],
     ];
 }
@@ -28,7 +28,7 @@ function portal_navigation(): array
         ['oyunlar', 'Oyunlar ve Çark', '/oyunlar', 60],
         ['duello', 'Düello ve Bonus Hunt', '/duello', 70],
         ['bonuslar', 'Deneme Bonusları', '/deneme-bonuslari', 80],
-        ['turnuva', 'Turnuva', '/turnuva', 110],
+        ['turnuva', '6Q Turnuva', '/vip', 110],
         ['sizden-gelenler', 'Sizden Gelenler', '/sizden-gelenler', 120],
         ['yayincilar', 'Yayıncılar', '/yayincilar', 130],
     ];
@@ -121,8 +121,30 @@ function portal_chat_messages(bool $moderating = false): array
 function portal_chat_feed(): void
 {
     allow_methods('GET');
-    header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode(site_settings()['chat_enabled'] === '1' ? portal_chat_messages() : [], JSON_THROW_ON_ERROR);
+    send_json(site_settings()['chat_enabled'] === '1' ? portal_activity() : []);
+}
+
+function portal_activity(): array
+{
+    $messages = array_map(static fn (array $row): array => ['type' => 'chat'] + $row, portal_chat_messages());
+    $rows = db()->query(
+        "SELECT c.*, m.path AS image FROM content c LEFT JOIN media m ON m.id = c.media_id
+         WHERE c.visible = 1 AND c.deleted_at IS NULL AND c.kind IN ('raffle', 'ticket', 'duel', 'tournament')
+           AND (json_extract(c.details, '$.state') = 'done' OR json_extract(c.details, '$.feed') = 1)
+         ORDER BY coalesce(json_extract(c.details, '$.feed_at'), c.updated_at) DESC, c.id DESC LIMIT 20"
+    )->fetchAll();
+    foreach ($rows as $item) {
+        $typeLabel = match ($item['kind']) {
+            'ticket' => 'Bilet etkinliği', 'duel' => 'Düello', 'tournament' => 'Turnuva',
+            default => $item['subtitle'] ?: 'Çekiliş',
+        };
+        $finish = event_open($item) ? 'Katılım açık' : 'Sona erdi';
+        $date = catalog_meta($item)['feed_at'] ?? $item['updated_at'];
+        $messages[] = ['type' => 'event', 'id' => $item['id'], 'title' => $item['title'], 'label' => $typeLabel . ' - ' . $finish,
+            'url' => event_path($item), 'image' => $item['image'], 'created_at' => $date];
+    }
+    usort($messages, static fn (array $a, array $b): int => [$a['created_at'], $a['id']] <=> [$b['created_at'], $b['id']]);
+    return array_slice($messages, -40);
 }
 
 function portal_chat_post(array $user): void
@@ -153,7 +175,7 @@ function promo_digest(string $code): string
 {
     $code = strtoupper(trim($code));
     if (!preg_match('/\A[A-Z0-9][A-Z0-9_-]{3,31}\z/', $code)) {
-        abort_request(422, 'Kod 4–32 harf veya rakam içermeli.');
+        abort_request(422, 'Kod 4-32 harf veya rakam içermeli.');
     }
     return hash('sha256', $code);
 }
@@ -191,21 +213,21 @@ function portal_join_event(array $user): void
     $id = positive_id(form_value('id'));
     $kind = transaction(static function () use ($id, $user): string {
         portal_require_active_account($user);
-        $kind = query(
-            "SELECT kind FROM content WHERE id = ? AND visible = 1 AND kind IN ('raffle', 'duel', 'tournament')",
+        $item = query(
+            "SELECT * FROM content WHERE id = ? AND visible = 1 AND deleted_at IS NULL AND kind IN ('raffle', 'duel', 'tournament')",
             [$id]
-        )->fetchColumn();
-        if (!is_string($kind)) {
+        )->fetch();
+        if (!$item || !event_open($item)) {
             abort_request(404, 'Etkinlik bulunamadı.');
         }
         query('INSERT OR IGNORE INTO event_entries (content_id, user_id, joined_at) VALUES (?, ?, ?)', [$id, $user['id'], time()]);
-        return $kind;
+        return $item['kind'];
     });
     flash('Katılımın kaydedildi.');
     redirect(match ($kind) {
         'raffle' => '/cekilisler',
         'duel' => '/duello',
-        default => '/turnuva',
+        default => '/vip',
     });
 }
 
@@ -267,7 +289,7 @@ function portal_search(string $term, array $menu): array
     }
     $matches = query(
         "SELECT title, subtitle, url, slug, kind FROM content
-         WHERE visible = 1 AND kind IN ('sponsor', 'raffle', 'duel', 'store', 'game', 'bonus', 'tournament', 'page', 'streamer')
+         WHERE visible = 1 AND deleted_at IS NULL AND kind IN ('sponsor', 'raffle', 'duel', 'store', 'game', 'bonus', 'tournament', 'page', 'streamer', 'ticket', 'community')
            AND (instr(lower(title), lower(?)) > 0 OR instr(lower(subtitle), lower(?)) > 0)
          ORDER BY sort_order, id LIMIT 24",
         [$term, $term]

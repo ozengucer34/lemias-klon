@@ -94,14 +94,64 @@ def upload(client, token, name, mime_type, data, status=303):
     })
 
 
+def exercise_telegram(base, storage):
+    app_user = Browser(base)
+    csrf, _ = app_user.form("/uye-ol")
+    config = storage / "telegram.json"
+    secret = secrets.token_urlsafe(36)
+    config.write_text(json.dumps({"bot": "YeahmurTestBot", "secret": secret}))
+    try:
+        _, response = app_user.post("/telegram/baslat", csrf, 200, purpose="register", adult=1)
+        challenge = json.loads(response)
+        token = urllib.parse.parse_qs(urllib.parse.urlsplit(challenge["url"]).query)["start"][0]
+        person = {"id": 800001, "is_bot": False, "first_name": "Test Telegram"}
+        chat = {"id": person["id"], "type": "private"}
+        bot = Browser(base)
+        update = {"message": {"from": person, "chat": chat, "text": "/start " + token}}
+
+        def webhook(value, header=None, status=200):
+            headers = {"Content-Type": "application/json"}
+            if header:
+                headers["X-Telegram-Bot-Api-Secret-Token"] = header
+            _, result = bot.request("/telegram/guncelleme", status, body=json.dumps(value).encode(), headers=headers)
+            return json.loads(result) if status == 200 else None
+
+        webhook(update, status=403)
+        assert json.loads(app_user.post("/telegram/durum", csrf, 200)[1])["status"] == "waiting"
+        prompt = webhook(update, secret)
+        assert prompt["method"] == "sendMessage" and challenge["code"] in prompt["text"]
+        callback = {"callback_query": {"id": "test-approval", "from": person,
+                    "message": {"chat": chat}, "data": prompt["reply_markup"]["inline_keyboard"][0][0]["callback_data"]}}
+        assert webhook(callback, secret)["method"] == "answerCallbackQuery"
+        outsider = Browser(base)
+        outside_csrf, _ = outsider.form("/giris")
+        assert json.loads(outsider.post("/telegram/durum", outside_csrf, 200)[1])["status"] == "expired"
+        previous = app_user.session_id()
+        assert json.loads(app_user.post("/telegram/durum", csrf, 200)[1]) == {"status": "approved", "url": "/profil"}
+        assert app_user.session_id() != previous and "Telegram hesabın bağlı." in app_user.page("/profil")
+    finally:
+        config.unlink()
+
+
 def exercise(base, database, admin_password, grant):
     visitor = Browser(base)
     headers, home = visitor.request("/")
     assert b"Kick" in home and b"yeahm7r" in home and b"yeahhm8r" in home
     assert b"/assets/portal/yeahmur-banner.webp" in home
     assert b'class="portal-side"' in home and b'class="portal-chat"' in home
-    assert json.loads(visitor.page("/sohbet/mesajlar")) == []
-    assert "/assets/portal/kick-yeahmur-thumbnail.webp" in visitor.page("/yayincilar")
+    feed = json.loads(visitor.page("/sohbet/mesajlar"))
+    assert feed and all(item["type"] == "event" for item in feed)
+    assert b"Yeahmur - Kick Yay\xc4\xb1nc\xc4\xb1s\xc4\xb1" in home
+    assert "<title>Çekilişler - Yeahmur</title>" in visitor.page("/cekilisler")
+    assert "/assets/portal/favicon.png" in visitor.page("/giris")
+    assert "Telegram ile devam et" in visitor.page("/giris")
+    assert "/assets/portal/kick-yeahmur-profile.webp" in visitor.page("/yayincilar")
+    assert "/assets/catalog/clip-" in visitor.page("/yayincilar")
+    assert "/sitemap.xml" in visitor.page("/robots.txt")
+    assert "<loc>https://yeni.yeahmur1.com/sponsors</loc>" in visitor.page("/sitemap.xml")
+    for path in ("/sponsors", "/cekilisler", "/biletler", "/store", "/oyunlar", "/duello", "/bonus-hunt", "/deneme-bonuslari", "/vip", "/sizden-gelenler"):
+        page = visitor.page(path)
+        assert not any(symbol in page for symbol in "·–—âî")
     assert "no-store" in headers["Cache-Control"]
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert headers["X-Content-Type-Options"] == "nosniff"
@@ -120,8 +170,10 @@ def exercise(base, database, admin_password, grant):
     password = secrets.token_urlsafe(24)
     fields = {
         "username": "deneme_uye",
+        "email": "deneme@example.test",
         "password": password,
         "confirm_password": password,
+        "adult": 1,
     }
     visitor.request("/uye-ol", 403, fields=fields)
     visitor.request("/uye-ol", 403, fields={"csrf": token, **fields}, headers={"Sec-Fetch-Site": "cross-site"})
@@ -139,7 +191,7 @@ def exercise(base, database, admin_password, grant):
 
     other = Browser(base)
     login, _ = other.form("/giris")
-    other.post("/giris", login, username="deneme_uye", password=password)
+    other.post("/giris", login, username="deneme@example.test", password=password)
     change, _ = visitor.form("/profil")
     new_password = secrets.token_urlsafe(25)
     visitor.post("/profil", change, operation="password", current_password=password, password=new_password, confirm_password=new_password)
@@ -148,7 +200,7 @@ def exercise(base, database, admin_password, grant):
     member_token, _ = visitor.form("/")
     visitor.request("/sohbet", 403, fields={"message": "Eksik CSRF"})
     visitor.post("/sohbet", member_token, message="Merhaba <topluluk>")
-    messages = json.loads(Browser(base).page("/sohbet/mesajlar"))
+    messages = [row for row in json.loads(Browser(base).page("/sohbet/mesajlar")) if row["type"] == "chat"]
     assert len(messages) == 1 and messages[0]["message"] == "Merhaba <topluluk>"
     assert "Merhaba &lt;topluluk&gt;" in visitor.page("/")
 
@@ -212,7 +264,7 @@ def exercise(base, database, admin_password, grant):
     assert "Yeni Yayıncı" not in visitor.page("/yayincilar")
 
     admin.post(PANEL + "/sohbet", token, id=messages[0]["id"], visible=0)
-    assert json.loads(visitor.page("/sohbet/mesajlar")) == []
+    assert all(row["type"] == "event" for row in json.loads(visitor.page("/sohbet/mesajlar")))
 
     admin.post(PANEL + "/kodlar", token, label="Deneme Kodu", code="DENEME-40", points=40, max_uses=2, active=1)
     visitor.post("/kod-kullan", member_token, code="deneme-40")
@@ -226,7 +278,44 @@ def exercise(base, database, admin_password, grant):
     visitor.post("/etkinlige-katil", member_token, id=event_id)
     visitor.post("/etkinlige-katil", member_token, id=event_id)
     raffle = visitor.page("/cekilisler")
-    assert "Deneme Çekilişi" in raffle and "1 katılımcı" in raffle and "Katıldın" in raffle
+    assert "Deneme Çekilişi" in raffle and "Katılımcı <b>1</b>" in raffle and "Katıldın" in raffle
+
+    admin.post(f"{PANEL}/icerik?tip=raffle&id={event_id}", token, operation="delete")
+    visitor.request("/etkinlik/raffle/deneme-cekilisi", status=404)
+    assert "Deneme Çekilişi" not in visitor.page("/cekilisler")
+    assert "Deneme Çekilişi" not in admin.page(PANEL + "/icerik?tip=raffle")
+
+    admin.post(PANEL + "/icerik?tip=store", token, slug="deneme-odulu", title="Deneme Ödülü", sort_order=1, visible=1,
+               detail_state="open", detail_price=25, detail_stock=2, detail_capacity=2)
+    admin.post(PANEL + "/icerik?tip=ticket", token, slug="deneme-bileti", title="Deneme Bileti", sort_order=1, visible=1,
+               detail_state="open", detail_ticket_price=100, detail_capacity=3)
+    with sqlite3.connect(database) as db:
+        product = db.execute("SELECT id FROM content WHERE slug = 'deneme-odulu'").fetchone()[0]
+        ticket = db.execute("SELECT id FROM content WHERE slug = 'deneme-bileti'").fetchone()[0]
+    visitor.post("/store/talep", member_token, id=product)
+    visitor.post("/store/talep", member_token, status=409, id=product)
+    assert "15 puan" in visitor.page("/profil")
+    visitor.post("/biletler/talep", member_token, id=ticket, amount=200, sponsor_account="testaccount")
+    with sqlite3.connect(database) as db:
+        order = db.execute("SELECT id FROM store_orders WHERE content_id = ?", (product,)).fetchone()[0]
+        claim = db.execute("SELECT id FROM ticket_claims WHERE content_id = ?", (ticket,)).fetchone()[0]
+    admin.post(PANEL + "/odul-talepleri", token, id=order, decision="rejected")
+    admin.post(PANEL + "/odul-talepleri", token, status=409, id=order, decision="rejected")
+    admin.post(PANEL + "/bilet-talepleri", token, id=claim, decision="approved")
+    profile = visitor.page("/profil")
+    assert "40 puan" in profile and "2 bilet - Onaylandı, 1-2" in profile
+    visitor.post("/cark/cevir", member_token)
+    visitor.post("/cark/cevir", member_token, status=409)
+    with sqlite3.connect(database) as db:
+        mines = db.execute("SELECT id FROM content WHERE kind = 'game' AND slug = 'mayin'").fetchone()[0]
+    visitor.post("/oyun/tur", member_token, id=mines, action="start", bet=10)
+    visitor.post("/oyun/tur", member_token, status=409, id=mines, action="start", bet=10)
+    board = visitor.page("/oyun/mayin")
+    assert board.count('aria-label="25 numaralı kare"') == 1 and "9.990" in board
+    step = re.search(r'name="step" type="hidden" value="([0-9]+)"', board).group(1)
+    visitor.post("/oyun/tur", member_token, id=mines, step=step, action="reveal", cell=7)
+    visitor.post("/oyun/tur", member_token, status=409, id=mines, step=step, action="reveal", cell=8)
+    exercise_telegram(base, database.parent)
 
     admin.post(PANEL + "/ayarlar", token, **(settings | {"hero_title": "Yeni başlık", "registration_open": 0}))
     assert "Yeni başlık" in visitor.page("/")
@@ -288,7 +377,7 @@ def main():
             finally:
                 server.terminate()
                 server.wait(timeout=5)
-    print("PASS: portal, search, chat moderation, points, event signup, random avatar, registration, session controls, admin 2FA, CSRF, CMS, media, and setup")
+    print("PASS: page catalog, SEO, activity feed, content deletion, ticket and reward requests, daily wheel, Telegram authorization, admin 2FA, and prior security checks")
 
 
 if __name__ == "__main__":

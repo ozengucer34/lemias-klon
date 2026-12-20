@@ -30,8 +30,37 @@
             <?php $mediaValue = $item['media_id'] ?? ''; $mediaRequired = false ?>
             <select name="media_id"><?php require ROOT . '/views/media-options.php' ?></select>
         </label>
+        <?php $detailValues = $item ? catalog_meta($item) : [] ?>
+        <?php foreach (catalog_fields($kind) as $key => [$label, $type, $default]): ?>
+            <?php $name = 'detail_' . $key; $value = $detailValues[$key] ?? $default ?>
+            <?php if ($type === 'check'): ?>
+                <label class="checkbox"><input name="<?= h($name) ?>" type="checkbox" value="1"<?= checked((bool) $value) ?>><?= h($label) ?></label>
+            <?php else: ?>
+                <label><?= h($label) ?>
+                    <?php if (is_array($type)): ?>
+                        <select name="<?= h($name) ?>"><?php foreach ($type as $option => $caption): ?><option value="<?= h($option) ?>"<?= selected($option === $value) ?>><?= h($caption) ?></option><?php endforeach ?></select>
+                    <?php elseif ($type === 'body'): ?>
+                        <textarea name="<?= h($name) ?>" rows="3" maxlength="4000"><?= h($value) ?></textarea>
+                    <?php elseif ($type === 'media'): ?>
+                        <?php $mediaValue = $value; $mediaRequired = false ?>
+                        <select name="<?= h($name) ?>"><?php require ROOT . '/views/media-options.php' ?></select>
+                    <?php elseif (in_array($type, ['number', 'decimal'], true)): ?>
+                        <input type="number" name="<?= h($name) ?>" value="<?= h($value) ?>" min="0" max="999999999" step="<?= $type === 'decimal' ? '0.01' : '1' ?>" required>
+                    <?php else: ?>
+                        <input name="<?= h($name) ?>" value="<?= h($value) ?>" maxlength="120">
+                    <?php endif ?>
+                </label>
+            <?php endif ?>
+        <?php endforeach ?>
         <label>Gösterim sırası<input type="number" name="sort_order" min="0" max="9999" value="<?= h($item['sort_order'] ?? '10') ?>" required></label>
         <label class="checkbox"><input type="checkbox" name="visible" value="1"<?= checked((bool) ($item['visible'] ?? false)) ?>>Sitede göster</label>
         <button class="button button-primary" type="submit">İçeriği kaydet</button>
+        <?php if ($item): ?>
+            <details class="admin-delete">
+                <summary>İçeriği sil</summary>
+                <p>Bu kayıt yayından ve içerik listesinden kaldırılır.</p>
+                <button class="button button-outline" type="submit" formnovalidate name="operation" value="delete">Silmeyi onayla</button>
+            </details>
+        <?php endif ?>
     </form>
 </div>

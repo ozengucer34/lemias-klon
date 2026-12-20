@@ -103,7 +103,8 @@
     outline-offset: 2px;
     margin-inline: 1px;
 }
-.portal-nav-link > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.portal-nav-text { overflow: hidden; text-overflow: ellipsis; }
+.portal-nav-link .portal-nav-badge { margin-left: auto; font-size: 10px; padding: 3px 6px; }
 .portal-nav-caption {
     margin: 19px 0 5px;
     padding-left: 12px;
@@ -117,7 +118,8 @@
 .portal[data-mini-nav] .portal-brand img { width: 62px; }
 .portal[data-mini-nav] .portal-nav { padding-inline: 9px; }
 .portal[data-mini-nav] .portal-nav-link { justify-content: center; padding-inline: 4px; }
-.portal[data-mini-nav] .portal-nav-link > span:last-child,
+.portal[data-mini-nav] .portal-nav-text,
+.portal[data-mini-nav] .portal-nav-badge,
 .portal[data-mini-nav] .portal-nav-caption,
 .portal[data-mini-nav] .portal-winter-corner { display: none; }
 .portal-center { grid-area: 1 / 2; position: relative; min-width: 0; }
