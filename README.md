@@ -55,3 +55,5 @@ Apache2, PHP-FPM ve Cloudflare Tunnel ayarları [kurulum rehberinde](deploy/READ
 ## Telegram girişi
 
 Yeahmur için BotFather'da bir bot oluştur. Yayın sunucusunda root oturumunda `python3 /srv/yeahmur/current/bin/telegram-auth.py` komutunu çalıştır ve tokeni gizli istemde gir. Komut botu doğrular ve HTTPS webhook'unu kaydeder. Bot tokeni uygulama verisine yazılmaz. Yönetici girişi Google Authenticator kullanmaya devam eder.
+
+İlk Telegram girişinde bot onayından sonra mevcut üye hesabını şifrenle bağlayabilir veya üyelik açıksa yeni hesap oluşturabilirsin. Sonraki Telegram girişleri bağlı hesabı açar.

@@ -20,7 +20,7 @@ foreach (portal_sections() as $navPath => $details) {
     <link rel="stylesheet" href="/assets/portal/icons.css">
     <link rel="stylesheet" href="/assets/portal/portal.css?v=4">
     <link rel="stylesheet" href="/assets/portal/catalog.css">
-    <script defer src="/assets/portal/portal.js?v=4"></script>
+    <script defer src="/assets/portal/portal.js?v=5"></script>
 </head>
 <body class="portal<?= $holiday ? ' holiday' : '' ?>">
 <a class="skip" href="#icerik">İçeriğe geç</a>
@@ -86,7 +86,7 @@ foreach (portal_sections() as $navPath => $details) {
             <?php if ($holiday): ?><div class="portal-top-lights" aria-hidden="true"></div><?php endif ?>
         </header>
         <main class="portal-main" id="icerik">
-            <?php if ($notice !== ''): ?><p class="notice" role="status"><?= h($notice) ?></p><?php endif ?>
+            <?php if ($notice !== '' && !isset($authMode)): ?><p class="notice" role="status"><?= h($notice) ?></p><?php endif ?>
             <?php require ROOT . '/views/' . $view . '.php' ?>
         </main>
         <?php require ROOT . '/views/portal-footer.php' ?>

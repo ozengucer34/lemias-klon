@@ -138,6 +138,10 @@
                                     window.location.assign(result.url);
                                     return;
                                 }
+                                if (result.status === 'choose_account' && result.url === '/telegram/hesap') {
+                                    window.location.assign('/telegram/hesap');
+                                    return;
+                                }
                                 if (result.status !== 'waiting') {
                                     const message = result.status === 'unlinked'
                                         ? 'Telegram hesabı bağlanamadı. Bu hesapla kayıt olabilir veya profilinden bağlayabilirsin.'

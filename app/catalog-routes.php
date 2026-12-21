@@ -104,11 +104,16 @@ function auth_route(string $path, array $context): void
     $mode = match ($path) {
         '/uye-ol' => 'register',
         '/sifremi-unuttum' => 'recover',
+        '/telegram/hesap' => 'telegram-setup',
         default => 'login',
     };
     allow_methods(...($mode === 'recover' ? ['GET'] : ['GET', 'POST']));
     if ($context['user']) {
         redirect($context['user']['role'] === 'admin' ? ADMIN_PATH : '/profil');
+    }
+    if ($mode === 'telegram-setup' && (telegram_config() === null || !telegram_setup_login())) {
+        flash('Telegram onayı bulunamadı. Telegram ile giriş işlemini tekrar başlat.');
+        redirect('/giris');
     }
     $settings = $context['settings'];
     $register = $mode === 'register';
@@ -116,7 +121,12 @@ function auth_route(string $path, array $context): void
         abort_request(403, 'Yeni üyelikler şu an kapalı.');
     }
     $data = portal_home_data($settings, null) + [
-        'title' => match ($mode) { 'register' => 'Hesap oluştur', 'recover' => 'Şifreni yenile', default => 'Giriş yap' },
+        'title' => match ($mode) {
+            'register' => 'Hesap oluştur',
+            'recover' => 'Şifreni yenile',
+            'telegram-setup' => 'Telegram doğrulandı',
+            default => 'Giriş yap',
+        },
         'authMode' => $mode,
         'register' => $register,
         'authImage' => media_path($settings['auth_image']),
@@ -130,6 +140,10 @@ function auth_route(string $path, array $context): void
     $status = 200;
     if (is_post()) {
         try {
+            if ($mode === 'telegram-setup') {
+                telegram_complete_setup();
+                redirect('/profil');
+            }
             if ($register) {
                 register_account();
                 flash('Topluluğa hoş geldin!');

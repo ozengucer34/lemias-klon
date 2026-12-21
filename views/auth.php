@@ -6,6 +6,10 @@
             <div><strong><?= h($settings['auth_art_title']) ?></strong><p><?= h($settings['auth_art_text']) ?></p></div>
         </aside>
         <div class="auth-dialog-main">
+            <?php if ($notice !== ''): ?><p class="notice" role="status"><?= h($notice) ?></p><?php endif ?>
+            <?php if ($authMode === 'telegram-setup'): ?>
+                <?php require ROOT . '/views/telegram-setup.php' ?>
+            <?php else: ?>
             <div data-telegram-default>
                 <h1 id="auth-title"><?= h($title) ?></h1>
                 <?php if ($errorMessage): ?><p class="notice error" role="alert"><?= h($errorMessage) ?></p><?php endif ?>
@@ -52,6 +56,7 @@
                 <?php endif ?>
             </div>
             <?php require ROOT . '/views/telegram-wait.php' ?>
+            <?php endif ?>
         </div>
     </section>
 </div>

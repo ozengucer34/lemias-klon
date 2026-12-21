@@ -94,41 +94,82 @@ def upload(client, token, name, mime_type, data, status=303):
     })
 
 
-def exercise_telegram(base, storage):
-    app_user = Browser(base)
-    csrf, _ = app_user.form("/uye-ol")
-    config = storage / "telegram.json"
+def exercise_telegram(base, database, member_password, admin_password):
+    config = database.parent / "telegram.json"
     secret = secrets.token_urlsafe(36)
     config.write_text(json.dumps({"bot": "YeahmurTestBot", "secret": secret}))
-    try:
-        _, response = app_user.post("/telegram/baslat", csrf, 200, purpose="register", adult=1)
+    bot = Browser(base)
+
+    def webhook(value, authorized=True):
+        headers = {"Content-Type": "application/json"}
+        if authorized:
+            headers["X-Telegram-Bot-Api-Secret-Token"] = secret
+        _, result = bot.request("/telegram/guncelleme", 200 if authorized else 403,
+                                body=json.dumps(value).encode(), headers=headers)
+        return json.loads(result) if authorized else None
+
+    def approve(client, telegram_id, purpose="login"):
+        csrf, _ = client.form("/uye-ol" if purpose == "register" else "/giris")
+        _, response = client.post("/telegram/baslat", csrf, 200, purpose=purpose, adult=1)
         challenge = json.loads(response)
         token = urllib.parse.parse_qs(urllib.parse.urlsplit(challenge["url"]).query)["start"][0]
-        person = {"id": 800001, "is_bot": False, "first_name": "Test Telegram"}
-        chat = {"id": person["id"], "type": "private"}
-        bot = Browser(base)
+        person = {"id": telegram_id, "is_bot": False, "first_name": "Test Telegram"}
+        chat = {"id": telegram_id, "type": "private"}
         update = {"message": {"from": person, "chat": chat, "text": "/start " + token}}
-
-        def webhook(value, header=None, status=200):
-            headers = {"Content-Type": "application/json"}
-            if header:
-                headers["X-Telegram-Bot-Api-Secret-Token"] = header
-            _, result = bot.request("/telegram/guncelleme", status, body=json.dumps(value).encode(), headers=headers)
-            return json.loads(result) if status == 200 else None
-
-        webhook(update, status=403)
-        assert json.loads(app_user.post("/telegram/durum", csrf, 200)[1])["status"] == "waiting"
-        prompt = webhook(update, secret)
+        webhook(update, authorized=False)
+        assert poll(client, csrf) == {"status": "waiting"}
+        prompt = webhook(update)
         assert prompt["method"] == "sendMessage" and challenge["code"] in prompt["text"]
         callback = {"callback_query": {"id": "test-approval", "from": person,
                     "message": {"chat": chat}, "data": prompt["reply_markup"]["inline_keyboard"][0][0]["callback_data"]}}
-        assert webhook(callback, secret)["method"] == "answerCallbackQuery"
-        outsider = Browser(base)
-        outside_csrf, _ = outsider.form("/giris")
-        assert json.loads(outsider.post("/telegram/durum", outside_csrf, 200)[1])["status"] == "expired"
-        previous = app_user.session_id()
-        assert json.loads(app_user.post("/telegram/durum", csrf, 200)[1]) == {"status": "approved", "url": "/profil"}
-        assert app_user.session_id() != previous and "Telegram hesabın bağlı." in app_user.page("/profil")
+        assert webhook(callback)["method"] == "answerCallbackQuery"
+        return csrf
+
+    def poll(client, csrf):
+        return json.loads(client.post("/telegram/durum", csrf, 200)[1])
+
+    try:
+        # Keep the explicit Telegram registration path available.
+        registered = Browser(base)
+        csrf = approve(registered, 800001, "register")
+        previous = registered.session_id()
+        assert poll(registered, csrf) == {"status": "approved", "url": "/profil"}
+        assert registered.session_id() != previous and "Telegram hesabın bağlı." in registered.page("/profil")
+
+        # A first login offers a choice only in the browser that started the approval.
+        guest = Browser(base)
+        csrf = approve(guest, 800002)
+        assert poll(guest, csrf) == {"status": "choose_account", "url": "/telegram/hesap"}
+        stranger = Browser(base)
+        other_csrf, _ = stranger.form("/giris")
+        assert poll(stranger, other_csrf) == {"status": "expired"}
+        assert stranger.post("/telegram/hesap", other_csrf, telegram_action="register", adult=1)[0]["Location"] == "/giris"
+        csrf, setup = guest.form("/telegram/hesap")
+        assert "Mevcut hesabı bağla" in setup and "Telegram ile yeni hesap aç" in setup
+        guest.post("/telegram/hesap", csrf, 422, telegram_action="register")
+
+        # Linking must verify the member's password and preserve administrator 2FA.
+        guest.post("/telegram/hesap", csrf, 422, telegram_action="link", username="test_admin", password=admin_password)
+        guest.post("/telegram/hesap", csrf, 422, telegram_action="link", username="deneme_uye", password="gecersiz-parola")
+        with sqlite3.connect(database) as db:
+            assert db.execute("SELECT id FROM users WHERE username = 'deneme_uye'").fetchone()
+            assert not db.execute("SELECT 1 FROM telegram_accounts WHERE telegram_id = '800002'").fetchone()
+        previous = guest.session_id()
+        assert guest.post("/telegram/hesap", csrf, telegram_action="link", username="deneme_uye",
+                          password=member_password)[0]["Location"] == "/profil"
+        profile = guest.page("/profil")
+        assert guest.session_id() != previous and "@deneme_uye" in profile and "Telegram hesabın bağlı." in profile
+
+        returning = Browser(base)
+        csrf = approve(returning, 800002)
+        assert poll(returning, csrf) == {"status": "approved", "url": "/profil"}
+        assert "@deneme_uye" in returning.page("/profil")
+
+        fresh = Browser(base)
+        csrf = approve(fresh, 800003)
+        assert poll(fresh, csrf) == {"status": "choose_account", "url": "/telegram/hesap"}
+        assert fresh.post("/telegram/hesap", csrf, telegram_action="register", adult=1)[0]["Location"] == "/profil"
+        assert "Telegram hesabın bağlı." in fresh.page("/profil")
     finally:
         config.unlink()
 
@@ -315,7 +356,7 @@ def exercise(base, database, admin_password, grant):
     step = re.search(r'name="step" type="hidden" value="([0-9]+)"', board).group(1)
     visitor.post("/oyun/tur", member_token, id=mines, step=step, action="reveal", cell=7)
     visitor.post("/oyun/tur", member_token, status=409, id=mines, step=step, action="reveal", cell=8)
-    exercise_telegram(base, database.parent)
+    exercise_telegram(base, database, new_password, admin_password)
 
     admin.post(PANEL + "/ayarlar", token, **(settings | {"hero_title": "Yeni başlık", "registration_open": 0}))
     assert "Yeni başlık" in visitor.page("/")

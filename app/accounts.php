@@ -123,7 +123,7 @@ function rate_limit(string $scope, string $bucket, int $period, int $limit): voi
     }
 }
 
-function login_account(): array
+function verify_account_password(): array
 {
     rate_limit('login_ip', client_bucket(), 300, 20);
     $identifier = strtolower(trim(form_value('username')));
@@ -144,6 +144,12 @@ function login_account(): array
     if (password_needs_rehash($hash, PASSWORD_ARGON2ID, PASSWORD_OPTIONS)) {
         query('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?', [hash_password($password), $user['id'], $hash]);
     }
+    return $user;
+}
+
+function login_account(): array
+{
+    $user = verify_account_password();
     if ($user['role'] === 'admin') {
         start_admin_challenge($user);
     } else {

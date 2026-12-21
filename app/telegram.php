@@ -126,6 +126,50 @@ function telegram_confirm(array $callback, string $id): void
         'text' => $updated === 1 ? 'İşlem kaydedildi. Tarayıcıya dönebilirsin.' : 'İstek sona erdi.']);
 }
 
+function telegram_approved_login(string $digest): ?array
+{
+    return query(
+        "SELECT * FROM telegram_logins WHERE digest = ? AND status = 'approved' AND expires_at > ?",
+        [$digest, time()]
+    )->fetch() ?: null;
+}
+
+function telegram_linked_account(string $telegramId): ?array
+{
+    return query(
+        'SELECT u.id, u.enabled, u.role, u.session_version FROM users u
+         JOIN telegram_accounts t ON t.user_id = u.id WHERE t.telegram_id = ?',
+        [$telegramId]
+    )->fetch() ?: null;
+}
+
+function telegram_link_member(string $telegramId, array $member, ?array $linked): bool
+{
+    if ($member['role'] !== 'member' || ($linked && $linked['id'] !== $member['id'])) {
+        return false;
+    }
+    portal_require_active_account($member);
+    $previous = query('SELECT telegram_id FROM telegram_accounts WHERE user_id = ?', [$member['id']])->fetchColumn();
+    if ($previous !== false) {
+        return $previous === $telegramId;
+    }
+    query('INSERT INTO telegram_accounts (telegram_id, user_id) VALUES (?, ?)', [$telegramId, $member['id']]);
+    return true;
+}
+
+function telegram_create_member(array $login): array
+{
+    $name = 'uye_' . bin2hex(random_bytes(6));
+    query(
+        'INSERT INTO users (username, display_name, password_hash, avatar_id, created_at, telegram_only)
+         VALUES (?, ?, ?, ?, ?, 1)',
+        [$name, $login['display_name'] ?: $name, hash_password(bin2hex(random_bytes(24))), select_avatar('random'), time()]
+    );
+    $id = (int) db()->lastInsertId();
+    query('INSERT INTO telegram_accounts (telegram_id, user_id) VALUES (?, ?)', [$login['telegram_id'], $id]);
+    return ['id' => $id, 'session_version' => 1];
+}
+
 function telegram_poll(?array $user): void
 {
     $digest = $_SESSION['telegram_login'] ?? '';
@@ -143,28 +187,19 @@ function telegram_poll(?array $user): void
         send_json(['status' => 'waiting']);
         return;
     }
-    $account = transaction(static function () use ($login, $digest, $user): ?array {
-        if (query("DELETE FROM telegram_logins WHERE digest = ? AND status = 'approved' AND expires_at > ?",
-            [$digest, time()])->rowCount() !== 1) {
+    $account = transaction(static function () use ($digest, $user): array|null|false {
+        $login = telegram_approved_login($digest);
+        if (!$login) {
             return null;
         }
-        $linked = query(
-            'SELECT u.id, u.enabled, u.role, u.session_version FROM users u
-             JOIN telegram_accounts t ON t.user_id = u.id WHERE t.telegram_id = ?', [$login['telegram_id']]
-        )->fetch();
+        $linked = telegram_linked_account($login['telegram_id']);
+        if ($login['purpose'] === 'login' && !$linked) {
+            return false;
+        }
+        query('DELETE FROM telegram_logins WHERE digest = ?', [$digest]);
         if ($login['purpose'] === 'link') {
-            if (!$user || $user['role'] !== 'member' || $user['id'] !== $login['bound_user']
-                || ($linked && $linked['id'] !== $user['id'])) {
-                return null;
-            }
-            portal_require_active_account($user);
-            $previous = query('SELECT telegram_id FROM telegram_accounts WHERE user_id = ?', [$user['id']])->fetchColumn();
-            if ($previous !== false && $previous !== $login['telegram_id']) {
-                return null;
-            }
-            query('INSERT INTO telegram_accounts (telegram_id, user_id) VALUES (?, ?) ON CONFLICT(telegram_id) DO NOTHING',
-                [$login['telegram_id'], $user['id']]);
-            return $user;
+            return $user && $user['id'] === $login['bound_user']
+                && telegram_link_member($login['telegram_id'], $user, $linked) ? $user : null;
         }
         if ($linked) {
             return $linked['enabled'] && $linked['role'] === 'member' ? $linked : null;
@@ -172,16 +207,12 @@ function telegram_poll(?array $user): void
         if ($login['purpose'] !== 'register' || site_settings()['registration_open'] !== '1') {
             return null;
         }
-        $name = 'uye_' . bin2hex(random_bytes(6));
-        query(
-            'INSERT INTO users (username, display_name, password_hash, avatar_id, created_at, telegram_only)
-             VALUES (?, ?, ?, ?, ?, 1)',
-            [$name, $login['display_name'] ?: $name, hash_password(bin2hex(random_bytes(24))), select_avatar('random'), time()]
-        );
-        $id = (int) db()->lastInsertId();
-        query('INSERT INTO telegram_accounts (telegram_id, user_id) VALUES (?, ?)', [$login['telegram_id'], $id]);
-        return ['id' => $id, 'session_version' => 1];
+        return telegram_create_member($login);
     });
+    if ($account === false) {
+        send_json(['status' => 'choose_account', 'url' => '/telegram/hesap']);
+        return;
+    }
     unset($_SESSION['telegram_login']);
     if ($account === null) {
         send_json(['status' => 'unlinked']);
@@ -192,4 +223,51 @@ function telegram_poll(?array $user): void
         $_SESSION['telegram_recovered'] = time();
     }
     send_json(['status' => 'approved', 'url' => $login['purpose'] === 'recover' ? '/profil#parola' : '/profil']);
+}
+
+function telegram_setup_login(): ?array
+{
+    $digest = $_SESSION['telegram_login'] ?? '';
+    $login = $digest === '' ? null : telegram_approved_login($digest);
+    return ($login['purpose'] ?? null) === 'login' ? $login : null;
+}
+
+function telegram_complete_setup(): void
+{
+    $action = form_value('telegram_action');
+    if (!in_array($action, ['link', 'register'], true)) {
+        abort_request(422, 'Bir hesap seçeneği seç.');
+    }
+    if ($action === 'register' && form_value('adult') !== '1') {
+        abort_request(422, 'Kayıt için yaş koşulunu onayla.');
+    }
+    $member = $action === 'link' ? verify_account_password() : null;
+    if ($member && $member['role'] !== 'member') {
+        abort_request(422, 'Yönetici hesabına şifren ve Google Authenticator ile giriş yap.');
+    }
+
+    $account = transaction(static function () use ($member): array {
+        $login = telegram_setup_login();
+        if (!$login) {
+            abort_request(422, 'Telegram onayının süresi doldu. Giriş ekranından tekrar dene.');
+        }
+        $linked = telegram_linked_account($login['telegram_id']);
+        if ($member) {
+            if (!telegram_link_member($login['telegram_id'], $member, $linked)) {
+                abort_request(422, 'Bu hesaplar daha önce başka bir eşleşmeyle bağlanmış.');
+            }
+            $account = $member;
+        } else {
+            if ($linked) {
+                abort_request(422, 'Bu Telegram hesabı bağlandı. Telegram ile yeniden giriş yap.');
+            }
+            if (site_settings()['registration_open'] !== '1') {
+                abort_request(422, 'Yeni üyelikler şu an kapalı. Mevcut hesabını bağlayabilirsin.');
+            }
+            $account = telegram_create_member($login);
+        }
+        query('DELETE FROM telegram_logins WHERE digest = ?', [$login['digest']]);
+        return $account;
+    });
+    begin_login($account['id'], $account['session_version']);
 }

@@ -59,6 +59,7 @@ function site_route(string $path, array $context): void
         case '/giris':
         case '/uye-ol':
         case '/sifremi-unuttum':
+        case '/telegram/hesap':
             auth_route($path, $context);
             return;
         case '/telegram/baslat':
